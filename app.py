@@ -494,14 +494,7 @@ div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="e
 }}
 
 /* --- BARRA INFERIOR TRANSLÚCIDA ACIMA DO RODAPÉ --- */
-div[data-testid="element-container"]:has(#bottom-nav-marker),
-div[data-testid="stElementContainer"]:has(#bottom-nav-marker) {{
-    display: none !important;
-    height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-}}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     position: fixed !important;
     bottom: 56px !important;
     left: 50% !important;
@@ -523,7 +516,7 @@ div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] {{
     justify-items: center !important;
     gap: 0px !important;
 }}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] > div {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {{
     width: 100% !important;
     height: 58px !important;
     min-width: 0 !important;
@@ -533,11 +526,9 @@ div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] > div {{
     padding: 0 !important;
     margin: 0 !important;
 }}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="stVerticalBlock"],
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="element-container"],
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="stElementContainer"],
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div.stButton {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {{
     display: flex !important;
+    flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
     width: 100% !important;
@@ -546,7 +537,21 @@ div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div.stButton 
     padding: 0 !important;
     gap: 0 !important;
 }}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div:first-child div[data-testid="stVerticalBlock"] > div:first-child {{
+    display: none !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"],
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="stElementContainer"],
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div.stButton {{
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: auto !important;
+    height: 58px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {{
     border-radius: 50% !important;
     padding: 0 !important;
     width: 42px !important;
@@ -562,10 +567,10 @@ div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button {{
     justify-content: center !important;
     margin: 0 !important;
 }}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button[kind="primary"] {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {{
     background-color: {tema["nav_active"]} !important;
 }}
-div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button p {{
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {{
     font-size: 19px !important;
     line-height: 1 !important;
     margin: 0 !important;
@@ -1283,7 +1288,6 @@ elif st.session_state.pagina_atual == "Metas":
 # ==============================================================================
 # BARRA DE NAVEGAÇÃO INFERIOR TRANSLÚCIDA (GRID 5 COLUNAS SIMÉTRICAS)
 # ==============================================================================
-st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
 nav_cols = st.columns(5)
 abas_nav = [
     ("Início", "🏠"),
@@ -1292,6 +1296,9 @@ abas_nav = [
     ("Extrato", "📊"),
     ("Metas", "🎯")
 ]
+
+with nav_cols[0]:
+    st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
 
 for col_n, (chave, icone) in zip(nav_cols, abas_nav):
     with col_n:
