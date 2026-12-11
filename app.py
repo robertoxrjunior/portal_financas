@@ -17,7 +17,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CARREGAMENTO DO MONOGRAMA N|R (URL DATA URI PARA CSS E HTML) ---
+# --- CARREGAMENTO DO MONOGRAMA N|R ---
 def obter_logo_data_uri():
     for nome_arq in ["logo_nr.png", "logo_nr.jpg", "logo_nr.jpeg"]:
         if os.path.exists(nome_arq):
@@ -70,7 +70,7 @@ st.markdown(f"""
     margin: 0 auto !important;
 }}
 
-/* --- CABEÇALHO COM BOTÃO NATIVO DO MONOGRAMA (NÃO DESLOGA) --- */
+/* --- CABEÇALHO COM BOTÃO NATIVO DO MONOGRAMA --- */
 div[data-testid="stHorizontalBlock"]:has(#header-row-marker) {{
     display: flex !important;
     flex-direction: row !important;
@@ -453,7 +453,7 @@ if st.session_state.usuario_logado is None:
     st.stop()
 
 # ==============================================================================
-# PORTAL LOGADO
+# PORTAL LOGADO & CONEXÃO COM CACHE (EVITA APIError / ESTOURO DE COTA GOOGLE)
 # ==============================================================================
 if "pagina_atual" not in st.session_state:
     st.session_state.pagina_atual = "Início"
@@ -471,11 +471,36 @@ def conectar_planilha():
     client = gspread.authorize(creds)
     return client.open("Base_Financas_Pessoais")
 
-sheet = conectar_planilha()
-ws_lanc = sheet.worksheet("Lancamentos")
-ws_contas = sheet.worksheet("Contas_Fixas")
-ws_metas = sheet.worksheet("Metas_Cartoes")
-ws_orc = sheet.worksheet("Orcamentos")
+def aba_para_df(ws):
+    valores = ws.get_all_values()
+    if not valores or len(valores) < 2:
+        return pd.DataFrame(columns=valores[0] if valores else [])
+    cabecalho = [c.strip() if c.strip() else f"Col_{i}" for i, c in enumerate(valores[0])]
+    return pd.DataFrame(valores[1:], columns=cabecalho)
+
+@st.cache_data(ttl=60, show_spinner=False)
+def carregar_todas_abas():
+    sh = conectar_planilha()
+    df_l = aba_para_df(sh.worksheet("Lancamentos"))
+    df_c = aba_para_df(sh.worksheet("Contas_Fixas"))
+    df_m = aba_para_df(sh.worksheet("Metas_Cartoes"))
+    df_o = aba_para_df(sh.worksheet("Orcamentos"))
+    return df_l, df_c, df_m, df_o
+
+try:
+    sheet = conectar_planilha()
+    ws_lanc = sheet.worksheet("Lancamentos")
+    ws_contas = sheet.worksheet("Contas_Fixas")
+    ws_metas = sheet.worksheet("Metas_Cartoes")
+    ws_orc = sheet.worksheet("Orcamentos")
+    df_lanc, df_contas, df_metas, df_orc = carregar_todas_abas()
+except Exception:
+    st.warning("⚠️ O servidor do Google Sheets atingiu o limite temporário de consultas ou oscilou. Aguarde alguns segundos e clique abaixo.")
+    if st.button("🔄 Tentar novamente", type="primary"):
+        st.cache_data.clear()
+        st.cache_resource.clear()
+        st.rerun()
+    st.stop()
 
 def limpar_valor(val):
     if isinstance(val, (int, float)):
@@ -515,11 +540,6 @@ dias_semana = ["SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", 
 meses_pt = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"]
 data_extenso = f"{dias_semana[hoje.weekday()]}, {hoje.day} DE {meses_pt[hoje.month - 1]}"
 
-df_lanc = pd.DataFrame(ws_lanc.get_all_records())
-df_contas = pd.DataFrame(ws_contas.get_all_records())
-df_metas = pd.DataFrame(ws_metas.get_all_records())
-df_orc = pd.DataFrame(ws_orc.get_all_records())
-
 if not df_lanc.empty and "Valor" in df_lanc.columns:
     df_lanc["Valor"] = df_lanc["Valor"].apply(limpar_valor)
 if not df_contas.empty and "Valor_Previsto" in df_contas.columns:
@@ -535,14 +555,15 @@ if not df_orc.empty and "Orcamento_Mensal" in df_orc.columns:
 if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     precisa_reset = False
     for idx, row in df_contas.iterrows():
-        if str(row["Mes_Atualizado"]) != mes_atual:
+        if str(row["Mes_Atualizado"]).strip() != mes_atual:
             ws_contas.update_cell(idx + 2, 7, "Pendente")
             ws_contas.update_cell(idx + 2, 8, mes_atual)
             precisa_reset = True
     if precisa_reset:
+        st.cache_data.clear()
         st.rerun()
 
-# --- CABEÇALHO COM BOTÃO NATIVO NO MONOGRAMA (VOLTA AO INÍCIO SEM DESLOGAR) ---
+# --- CABEÇALHO COM BOTÃO NATIVO NO MONOGRAMA ---
 h_col1, h_col2 = st.columns([5, 1])
 with h_col1:
     st.markdown('<span id="header-row-marker"></span>', unsafe_allow_html=True)
@@ -555,7 +576,7 @@ with h_col2:
         st.session_state.pagina_atual = "Início"
         st.rerun()
 
-# --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO (GRID ALINHADO) ---
+# --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO ---
 f_dia_col, f_mes_col, f_ano_col, f_user_col = st.columns(4)
 
 with f_dia_col:
@@ -570,8 +591,8 @@ with f_mes_col:
     filtro_mes_num = st.selectbox("Mês", opcoes_meses, index=idx_mes)
 
 with f_ano_col:
-    anos_planilha = df_lanc["Mes_Referencia"].astype(str).str[:4].tolist() if not df_lanc.empty else []
-    opcoes_anos = sorted(list(set(anos_planilha + [ano_atual_str, str(hoje.year + 1)])))
+    anos_planilha = df_lanc["Mes_Referencia"].astype(str).str[:4].tolist() if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns else []
+    opcoes_anos = sorted(list(set([a for a in anos_planilha if a.isdigit()] + [ano_atual_str, str(hoje.year + 1)])))
     ano_padrao = st.session_state.get("ano_sel", ano_atual_str)
     idx_ano = opcoes_anos.index(ano_padrao) if ano_padrao in opcoes_anos else 0
     filtro_ano = st.selectbox("Ano", opcoes_anos, index=idx_ano)
@@ -596,7 +617,7 @@ df_l_filt = df_l_dia if filtro_dia != "Todos" else df_l_mes
 
 df_c_filt = df_contas.copy()
 if not df_c_filt.empty and filtro_dia != "Todos":
-    df_c_filt = df_c_filt[df_c_filt["Dia_Vencimento"].astype(int) == int(filtro_dia)]
+    df_c_filt = df_c_filt[pd.to_numeric(df_c_filt["Dia_Vencimento"], errors="coerce").fillna(0).astype(int) == int(filtro_dia)]
 if not df_c_filt.empty and filtro_resp != "Todos":
     df_c_filt = df_c_filt[df_c_filt["Responsavel"].astype(str).str.strip() == filtro_resp]
 
@@ -691,6 +712,7 @@ elif st.session_state.pagina_atual == "Contas":
                     if nc_nome.strip():
                         novo_id = int(pd.to_numeric(df_contas["ID"], errors="coerce").max() + 1) if not df_contas.empty else 1
                         ws_contas.append_row([novo_id, nc_nome.strip(), nc_cat, int(nc_dia), float(nc_val), nc_resp, "Pendente", mes_atual], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
                         st.rerun()
 
     with c_edit:
@@ -702,23 +724,26 @@ elif st.session_state.pagina_atual == "Contas":
                 row_s = df_contas.loc[idx_s]
                 with st.form("form_ed_conta"):
                     ed_nome = st.text_input("Nome", value=str(row_s["Conta"]))
-                    ed_dia = st.number_input("Dia", min_value=1, max_value=31, value=int(row_s["Dia_Vencimento"]))
+                    ed_dia = st.number_input("Dia", min_value=1, max_value=31, value=int(pd.to_numeric(row_s["Dia_Vencimento"], errors="coerce") or 1))
                     ed_val = st.number_input("Valor (R$)", min_value=0.01, value=float(row_s["Valor_Previsto"]), step=10.0, format="%.2f")
                     b1, b2 = st.columns(2)
                     if b1.form_submit_button("Salvar", type="primary"):
                         linha = int(idx_s) + 2
                         ws_contas.update(f"B{linha}:E{linha}", [[ed_nome.strip(), row_s["Categoria"], int(ed_dia), float(ed_val)]], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
                         st.rerun()
                     if b2.form_submit_button("Excluir"):
                         ws_contas.delete_rows(int(idx_s) + 2)
+                        st.cache_data.clear()
                         st.rerun()
 
     if not df_c_filt.empty:
-        df_c_ord = df_c_filt.sort_values(by=["Status_Mes", "Dia_Vencimento"], ascending=[False, True])
+        df_c_filt["Dia_Num"] = pd.to_numeric(df_c_filt["Dia_Vencimento"], errors="coerce").fillna(1).astype(int)
+        df_c_ord = df_c_filt.sort_values(by=["Status_Mes", "Dia_Num"], ascending=[False, True])
         cols = st.columns(2)
         for i, (idx, row) in enumerate(df_c_ord.iterrows()):
-            pago = row["Status_Mes"] == "Pago"
-            dia_v = int(row["Dia_Vencimento"])
+            pago = str(row["Status_Mes"]).strip() == "Pago"
+            dia_v = int(row["Dia_Num"])
             atrasado = (not pago) and (hoje.day > dia_v) and (filtro_mes == mes_atual)
             alerta = (not pago) and (0 <= dia_v - hoje.day <= 3) and (filtro_mes == mes_atual)
 
@@ -749,6 +774,7 @@ elif st.session_state.pagina_atual == "Contas":
                         if novo_st == "Pago":
                             novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
                             ws_lanc.append_row([novo_id, hoje.strftime("%Y-%m-%d"), mes_atual, "Despesa", row["Categoria"], f"Pgto: {row['Conta']}", float(row["Valor_Previsto"]), row["Responsavel"], "Conta Conjunta", "Realizado"], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
                         st.rerun()
                     else:
                         st.rerun()
@@ -790,6 +816,7 @@ elif st.session_state.pagina_atual == "Lançar":
                     f_pag,
                     "Realizado"
                 ], value_input_option="USER_ENTERED")
+                st.cache_data.clear()
                 st.session_state.mes_num_sel = f_data.strftime("%m")
                 st.session_state.ano_sel = f_data.strftime("%Y")
                 st.success("Lançamento salvo com sucesso!")
@@ -826,7 +853,7 @@ elif st.session_state.pagina_atual == "Extrato":
             st.bar_chart(gastos_cat, color="#E91E63")
 
         for _, r_l in df_l_filt.sort_values(by="Data", ascending=False).iterrows():
-            eh_rec = r_l["Tipo"] == "Receita"
+            eh_rec = str(r_l["Tipo"]).strip() == "Receita"
             cor_v = "#10B981" if eh_rec else "#C2185B"
             sinal = "+" if eh_rec else "-"
             st.markdown(
@@ -858,6 +885,7 @@ elif st.session_state.pagina_atual == "Metas":
             novo_val_o = st.number_input("Novo Orçamento Mensal (R$)", min_value=0.0, value=val_atual_o, step=100.0, format="%.2f")
             if st.button("Salvar Orçamento", type="primary"):
                 ws_orc.update_cell(int(idx_o) + 2, 2, float(novo_val_o))
+                st.cache_data.clear()
                 st.success("Orçamento atualizado!")
                 st.rerun()
 
@@ -872,6 +900,7 @@ elif st.session_state.pagina_atual == "Metas":
             if st.form_submit_button("Cadastrar", type="primary"):
                 if nm_item.strip():
                     ws_metas.append_row([nm_item.strip(), nm_tipo, float(nm_lim), float(nm_atu), nm_resp, nm_obs.strip()], value_input_option="USER_ENTERED")
+                    st.cache_data.clear()
                     st.rerun()
 
     if not df_orc.empty:
