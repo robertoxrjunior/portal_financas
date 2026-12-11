@@ -17,92 +17,125 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# --- CARREGAMENTO DO MONOGRAMA N|R ---
-def obter_logo_html(tamanho=62, clicavel=False):
-    conteudo_img = ""
+# --- CARREGAMENTO DO MONOGRAMA N|R (URL DATA URI PARA CSS E HTML) ---
+def obter_logo_data_uri():
     for nome_arq in ["logo_nr.png", "logo_nr.jpg", "logo_nr.jpeg"]:
         if os.path.exists(nome_arq):
             ext = "png" if nome_arq.endswith(".png") else "jpeg"
             with open(nome_arq, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("utf-8")
-            conteudo_img = f'<img src="data:image/{ext};base64,{b64}" style="width:{tamanho}px; height:{tamanho}px; border-radius:50%; object-fit:cover; display:block; box-shadow: 0 4px 12px rgba(180, 134, 43, 0.22); border: 1.5px solid #C59B27;" />'
-            break
+            return f"data:image/{ext};base64,{b64}"
 
-    if not conteudo_img:
-        conteudo_img = (
-            f'<svg width="{tamanho}" height="{tamanho}" viewBox="0 0 200 200" style="display:block;" xmlns="http://www.w3.org/2000/svg">'
-            '<circle cx="100" cy="100" r="96" fill="#FFFFFF" stroke="#B88928" stroke-width="2.5"/>'
-            '<circle cx="100" cy="100" r="90" fill="none" stroke="#B88928" stroke-width="1.5"/>'
-            '<path d="M100 38 C95 30, 86 33, 91 42 L100 52 L109 42 C114 33, 105 30, 100 38 Z" fill="none" stroke="#B88928" stroke-width="2"/>'
-            '<text x="64" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">N</text>'
-            '<line x1="100" y1="64" x2="100" y2="124" stroke="#B88928" stroke-width="2"/>'
-            '<text x="136" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">R</text>'
-            '<text x="100" y="146" font-family="Georgia, serif" font-size="13" letter-spacing="3" fill="#B88928" text-anchor="middle">20 • 11 • 2026</text>'
-            '<path d="M58 158 Q80 166 95 164 M142 158 Q120 166 105 164" fill="none" stroke="#B88928" stroke-width="1.5"/>'
-            '<circle cx="100" cy="166" r="2.5" fill="#B88928"/>'
-            '</svg>'
-        )
+    svg_str = (
+        '<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">'
+        '<circle cx="100" cy="100" r="96" fill="#FFFFFF" stroke="#B88928" stroke-width="3"/>'
+        '<circle cx="100" cy="100" r="90" fill="none" stroke="#B88928" stroke-width="1.5"/>'
+        '<path d="M100 38 C95 30, 86 33, 91 42 L100 52 L109 42 C114 33, 105 30, 100 38 Z" fill="none" stroke="#B88928" stroke-width="2.5"/>'
+        '<text x="64" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">N</text>'
+        '<line x1="100" y1="64" x2="100" y2="124" stroke="#B88928" stroke-width="2.5"/>'
+        '<text x="136" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">R</text>'
+        '<text x="100" y="146" font-family="Georgia, serif" font-size="13" letter-spacing="3" fill="#B88928" text-anchor="middle">20 • 11 • 2026</text>'
+        '<path d="M58 158 Q80 166 95 164 M142 158 Q120 166 105 164" fill="none" stroke="#B88928" stroke-width="1.8"/>'
+        '<circle cx="100" cy="166" r="2.5" fill="#B88928"/>'
+        '</svg>'
+    )
+    b64_svg = base64.b64encode(svg_str.encode("utf-8")).decode("utf-8")
+    return f"data:image/svg+xml;base64,{b64_svg}"
 
-    if clicavel:
-        return (
-            '<a href="?voltar_inicio=1" target="_self" title="Voltar para a Tela Inicial" '
-            'style="display:inline-flex; align-items:center; justify-content:center; text-decoration:none; border-radius:50%; cursor:pointer;">'
-            f'{conteudo_img}'
-            '</a>'
-        )
-    return conteudo_img
+logo_uri = obter_logo_data_uri()
 
 # --- ESTILO CLARO + ROSA + ALINHAMENTO TOTAL + BARRA TRANSLÚCIDA ---
-st.markdown("""
+st.markdown(f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
-* { box-sizing: border-box; }
+* {{ box-sizing: border-box; }}
 
-.stApp {
+.stApp {{
     background: linear-gradient(180deg, #F8F4F7 0%, #EFE7EE 100%);
     color: #1F1B24;
     font-family: 'Inter', sans-serif;
-}
+}}
 
-[data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {
+[data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {{
     display: none !important;
-}
+}}
 
-.block-container {
+.block-container {{
     padding-top: 1.1rem !important;
     padding-bottom: 6.5rem !important;
     padding-left: 1rem !important;
     padding-right: 1rem !important;
     max-width: 720px !important;
     margin: 0 auto !important;
-}
+}}
 
-.header-box {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    width: 100%;
-    margin-bottom: 12px;
-    padding: 4px 2px;
-}
-.top-date {
+/* --- CABEÇALHO COM BOTÃO NATIVO DO MONOGRAMA (NÃO DESLOGA) --- */
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) {{
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    width: 100% !important;
+    margin-bottom: 12px !important;
+    padding: 4px 2px !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:first-child {{
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:last-child {{
+    flex: 0 0 64px !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) div[data-testid="element-container"]:has(#header-row-marker) {{
+    display: none !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) button {{
+    width: 62px !important;
+    min-width: 62px !important;
+    max-width: 62px !important;
+    height: 62px !important;
+    min-height: 62px !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
+    border: 1.5px solid #C59B27 !important;
+    box-shadow: 0 4px 12px rgba(180, 134, 43, 0.22) !important;
+    background-color: #FFFFFF !important;
+    background-image: url("{logo_uri}") !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    cursor: pointer !important;
+    transition: transform 0.15s ease !important;
+}}
+div[data-testid="stHorizontalBlock"]:has(#header-row-marker) button:hover {{
+    transform: scale(1.05) !important;
+    border-color: #E91E63 !important;
+}}
+
+.top-date {{
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.1px;
     text-transform: uppercase;
     color: #9E6B84;
     margin-bottom: 2px;
-}
-.top-greeting {
+}}
+.top-greeting {{
     font-family: 'Playfair Display', serif;
     font-size: 27px;
     font-weight: 700;
     color: #1F1B24;
     line-height: 1.15;
-}
+}}
 
-.section-kicker {
+.section-kicker {{
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1px;
@@ -110,23 +143,23 @@ st.markdown("""
     color: #C2185B;
     margin-top: 8px;
     margin-bottom: 2px;
-}
-.section-title {
+}}
+.section-title {{
     font-size: 17px;
     font-weight: 700;
     color: #1F1B24;
     margin-bottom: 12px;
-}
+}}
 
-.grid-2 {
+.grid-2 {{
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
     width: 100%;
     margin-bottom: 12px;
-}
+}}
 
-.hero-card {
+.hero-card {{
     border-radius: 22px;
     padding: 18px 12px;
     color: #FFFFFF;
@@ -137,34 +170,34 @@ st.markdown("""
     align-items: center;
     min-height: 112px;
     box-shadow: 0 10px 24px rgba(233, 30, 99, 0.20);
-}
-.hero-dia { background: linear-gradient(135deg, #F06292 0%, #D81B60 100%); }
-.hero-mes { background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%); }
-.hero-label {
+}}
+.hero-dia {{ background: linear-gradient(135deg, #F06292 0%, #D81B60 100%); }}
+.hero-mes {{ background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%); }}
+.hero-label {{
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 0.7px;
     text-transform: uppercase;
     opacity: 0.92;
-}
-.hero-value {
+}}
+.hero-value {{
     font-size: 22px;
     font-weight: 700;
     margin: 6px 0 4px 0;
     line-height: 1.1;
-}
-.hero-sub { font-size: 11px; opacity: 0.9; }
+}}
+.hero-sub {{ font-size: 11px; opacity: 0.9; }}
 
-@keyframes waveMove1 {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-}
-@keyframes waveMove2 {
-    0% { transform: translateX(-50%); }
-    100% { transform: translateX(0); }
-}
+@keyframes waveMove1 {{
+    0% {{ transform: translateX(0); }}
+    100% {{ transform: translateX(-50%); }}
+}}
+@keyframes waveMove2 {{
+    0% {{ transform: translateX(-50%); }}
+    100% {{ transform: translateX(0); }}
+}}
 
-.water-card {
+.water-card {{
     position: relative;
     background-color: #FFFFFF;
     border-radius: 24px;
@@ -177,27 +210,27 @@ st.markdown("""
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
-}
-.water-header {
+}}
+.water-header {{
     position: relative;
     z-index: 4;
     text-align: center;
     width: 100%;
-}
-.water-title {
+}}
+.water-title {{
     font-size: 14px;
     font-weight: 700;
     color: #1F1B24;
     display: block;
-}
-.water-numbers {
+}}
+.water-numbers {{
     font-size: 11px;
     color: #7A6E7D;
     display: block;
     margin-top: 3px;
-}
-.water-numbers strong { font-size: 13px; color: #C2185B; }
-.water-footer {
+}}
+.water-numbers strong {{ font-size: 13px; color: #C2185B; }}
+.water-footer {{
     position: relative;
     z-index: 4;
     text-align: center;
@@ -209,8 +242,8 @@ st.markdown("""
     padding: 5px 10px;
     border-radius: 999px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-}
-.water-fill {
+}}
+.water-fill {{
     position: absolute;
     bottom: 0;
     left: 0;
@@ -218,8 +251,8 @@ st.markdown("""
     background: linear-gradient(180deg, rgba(244, 143, 177, 0.72) 0%, rgba(233, 30, 99, 0.88) 100%);
     transition: height 1s ease-in-out;
     z-index: 1;
-}
-.wave-svg-back {
+}}
+.wave-svg-back {{
     position: absolute;
     top: -20px;
     left: 0;
@@ -228,8 +261,8 @@ st.markdown("""
     animation: waveMove2 7s linear infinite;
     opacity: 0.45;
     z-index: 1;
-}
-.wave-svg-front {
+}}
+.wave-svg-front {{
     position: absolute;
     top: -16px;
     left: 0;
@@ -237,21 +270,21 @@ st.markdown("""
     height: 18px;
     animation: waveMove1 4.5s linear infinite;
     z-index: 2;
-}
+}}
 
-.white-card {
+.white-card {{
     background-color: #FFFFFF;
     border-radius: 22px;
     padding: 16px 18px;
     box-shadow: 0 8px 24px rgba(194, 24, 91, 0.06);
     border: 1px solid rgba(233, 30, 99, 0.08);
     margin-bottom: 12px;
-}
-.card-accent-pink { border-left: 5px solid #E91E63; }
-.card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
-.card-accent-amber { border-left: 5px solid #F59E0B; }
+}}
+.card-accent-pink {{ border-left: 5px solid #E91E63; }}
+.card-accent-green {{ border-left: 5px solid #10B981; opacity: 0.85; }}
+.card-accent-amber {{ border-left: 5px solid #F59E0B; }}
 
-.tag-pink {
+.tag-pink {{
     display: inline-block;
     padding: 3px 10px;
     border-radius: 999px;
@@ -259,52 +292,52 @@ st.markdown("""
     font-weight: 600;
     background-color: #FCE4EC;
     color: #C2185B;
-}
+}}
 
-.stProgress > div > div > div > div { background-color: #E91E63 !important; }
+.stProgress > div > div > div > div {{ background-color: #E91E63 !important; }}
 
-div.stButton > button {
+div.stButton > button {{
     width: 100%;
     border-radius: 14px;
     font-weight: 600;
     border: 1px solid #F8BBD0;
     background-color: #FFFFFF;
     color: #C2185B;
-}
-div.stButton > button:hover {
+}}
+div.stButton > button:hover {{
     background-color: #FCE4EC;
     border-color: #E91E63;
-}
-div.stButton > button[kind="primary"] {
+}}
+div.stButton > button[kind="primary"] {{
     background-color: #E91E63 !important;
     color: #FFFFFF !important;
     border: none !important;
-}
+}}
 
 /* --- 4 FILTROS ALINHADOS NA MESMA LINHA --- */
-div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {{
     display: grid !important;
     grid-template-columns: repeat(4, 1fr) !important;
     gap: 8px !important;
     width: 100% !important;
     align-items: end !important;
     margin-bottom: 10px !important;
-}
-@media (max-width: 520px) {
-    div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {
+}}
+@media (max-width: 520px) {{
+    div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {{
         grid-template-columns: repeat(2, 1fr) !important;
-    }
-}
-div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) > div {
+    }}
+}}
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) > div {{
     width: 100% !important;
     min-width: 0 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="element-container"]:has(#top-filters-marker) {
+}}
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="element-container"]:has(#top-filters-marker) {{
     display: none !important;
-}
+}}
 
 /* --- BARRA INFERIOR TRANSLÚCIDA 100% ALINHADA E CENTRALIZADA --- */
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     position: fixed !important;
     bottom: 14px !important;
     left: 50% !important;
@@ -325,8 +358,8 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
     align-items: center !important;
     justify-items: center !important;
     gap: 0px !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {{
     width: 100% !important;
     height: 58px !important;
     min-width: 0 !important;
@@ -335,8 +368,8 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {
     justify-content: center !important;
     padding: 0 !important;
     margin: 0 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {{
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
@@ -344,19 +377,19 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-te
     width: 100% !important;
     height: 100% !important;
     gap: 0 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"] {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"] {{
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     margin: 0 !important;
     padding: 0 !important;
     width: auto !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"]:has(#bottom-nav-marker) {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"]:has(#bottom-nav-marker) {{
     display: none !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {{
     border-radius: 50% !important;
     padding: 0 !important;
     width: 42px !important;
@@ -371,16 +404,16 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
     align-items: center !important;
     justify-content: center !important;
     margin: 0 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {{
     background-color: rgba(233, 30, 99, 0.88) !important;
-}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {
+}}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {{
     font-size: 19px !important;
     line-height: 1 !important;
     margin: 0 !important;
     padding: 0 !important;
-}
+}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -395,10 +428,9 @@ if st.session_state.usuario_logado is None:
     st.write("")
     _, col_login, _ = st.columns([1, 2, 1])
     with col_login:
-        logo_login = obter_logo_html(96, clicavel=False)
         st.markdown(
-            f'<div class="white-card" style="text-align:center; padding: 28px 24px;">'
-            f'<div style="display:flex; justify-content:center; margin-bottom: 10px;">{logo_login}</div>'
+            '<div class="white-card" style="text-align:center; padding: 28px 24px;">'
+            f'<div style="display:flex; justify-content:center; margin-bottom: 10px;"><img src="{logo_uri}" style="width:96px; height:96px; border-radius:50%; object-fit:cover; border:1.5px solid #C59B27; box-shadow:0 4px 12px rgba(180,134,43,0.22);" /></div>'
             '<div style="font-family: \'Playfair Display\', serif; font-size: 26px; font-weight: 700; color: #1F1B24;">Portal Finanças</div>'
             '<div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito</div>'
             '</div>',
@@ -414,21 +446,17 @@ if st.session_state.usuario_logado is None:
             if entrar:
                 if str(usuarios_validos.get(user_input)) == str(senha_input):
                     st.session_state.usuario_logado = user_input
+                    st.session_state.pagina_atual = "Início"
                     st.rerun()
                 else:
                     st.error("Senha incorreta. Tente novamente.")
     st.stop()
 
 # ==============================================================================
-# PORTAL LOGADO & BOTÃO VOLTAR AO INÍCIO PELO MONOGRAMA
+# PORTAL LOGADO
 # ==============================================================================
 if "pagina_atual" not in st.session_state:
     st.session_state.pagina_atual = "Início"
-
-if st.query_params.get("voltar_inicio") == "1":
-    st.session_state.pagina_atual = "Início"
-    st.query_params.clear()
-    st.rerun()
 
 usuario_atual = st.session_state.usuario_logado
 
@@ -514,15 +542,18 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     if precisa_reset:
         st.rerun()
 
-# --- CABEÇALHO COM MONOGRAMA CLICÁVEL (SEM RECUO DE 4 ESPAÇOS) ---
-logo_header = obter_logo_html(62, clicavel=True)
-st.markdown(
-    f'<div class="header-box">'
-    f'<div><div class="top-date">{data_extenso}</div><div class="top-greeting">Olá, {usuario_atual}</div></div>'
-    f'<div>{logo_header}</div>'
-    '</div>',
-    unsafe_allow_html=True
-)
+# --- CABEÇALHO COM BOTÃO NATIVO NO MONOGRAMA (VOLTA AO INÍCIO SEM DESLOGAR) ---
+h_col1, h_col2 = st.columns([5, 1])
+with h_col1:
+    st.markdown('<span id="header-row-marker"></span>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div><div class="top-date">{data_extenso}</div><div class="top-greeting">Olá, {usuario_atual}</div></div>',
+        unsafe_allow_html=True
+    )
+with h_col2:
+    if st.button("", key="btn_logo_home", help="Voltar para a Tela Inicial"):
+        st.session_state.pagina_atual = "Início"
+        st.rerun()
 
 # --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO (GRID ALINHADO) ---
 f_dia_col, f_mes_col, f_ano_col, f_user_col = st.columns(4)
@@ -593,7 +624,7 @@ pct_real_dia = (despesas_dia / cota_diaria_total) * 100 if cota_diaria_total > 0
 pct_visual_dia = min(max(pct_real_dia, 10.0), 100.0) if despesas_dia > 0 else 0.0
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (HTML COMPACTO SEM RECUOS PARA NÃO VIRAR BLOCO DE CÓDIGO)
+# PÁGINA 1: INÍCIO
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     lbl_dia_titulo = f"DIA {dia_ref_str}/{filtro_mes_num}" if filtro_dia != "Todos" else f"HOJE ({dia_ref_str}/{filtro_mes_num})"
