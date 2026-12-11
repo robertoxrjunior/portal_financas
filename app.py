@@ -25,380 +25,362 @@ def obter_logo_html(tamanho=62, clicavel=False):
             ext = "png" if nome_arq.endswith(".png") else "jpeg"
             with open(nome_arq, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("utf-8")
-            conteudo_img = f"""
-            <img src="data:image/{ext};base64,{b64}"
-                 style="width:{tamanho}px; height:{tamanho}px; border-radius:50%; object-fit:cover; display:block;
-                        box-shadow: 0 4px 12px rgba(180, 134, 43, 0.22); border: 1.5px solid #C59B27;" />
-            """
+            conteudo_img = f'<img src="data:image/{ext};base64,{b64}" style="width:{tamanho}px; height:{tamanho}px; border-radius:50%; object-fit:cover; display:block; box-shadow: 0 4px 12px rgba(180, 134, 43, 0.22); border: 1.5px solid #C59B27;" />'
             break
 
     if not conteudo_img:
-        conteudo_img = f"""
-        <svg width="{tamanho}" height="{tamanho}" viewBox="0 0 200 200" style="display:block;" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="100" cy="100" r="96" fill="#FFFFFF" stroke="#B88928" stroke-width="2.5"/>
-          <circle cx="100" cy="100" r="90" fill="none" stroke="#B88928" stroke-width="1.5"/>
-          <path d="M100 38 C95 30, 86 33, 91 42 L100 52 L109 42 C114 33, 105 30, 100 38 Z" fill="none" stroke="#B88928" stroke-width="2"/>
-          <text x="64" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">N</text>
-          <line x1="100" y1="64" x2="100" y2="124" stroke="#B88928" stroke-width="2"/>
-          <text x="136" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">R</text>
-          <text x="100" y="146" font-family="Georgia, serif" font-size="13" letter-spacing="3" fill="#B88928" text-anchor="middle">20 • 11 • 2026</text>
-          <path d="M58 158 Q80 166 95 164 M142 158 Q120 166 105 164" fill="none" stroke="#B88928" stroke-width="1.5"/>
-          <circle cx="100" cy="166" r="2.5" fill="#B88928"/>
-        </svg>
-        """
+        conteudo_img = (
+            f'<svg width="{tamanho}" height="{tamanho}" viewBox="0 0 200 200" style="display:block;" xmlns="http://www.w3.org/2000/svg">'
+            '<circle cx="100" cy="100" r="96" fill="#FFFFFF" stroke="#B88928" stroke-width="2.5"/>'
+            '<circle cx="100" cy="100" r="90" fill="none" stroke="#B88928" stroke-width="1.5"/>'
+            '<path d="M100 38 C95 30, 86 33, 91 42 L100 52 L109 42 C114 33, 105 30, 100 38 Z" fill="none" stroke="#B88928" stroke-width="2"/>'
+            '<text x="64" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">N</text>'
+            '<line x1="100" y1="64" x2="100" y2="124" stroke="#B88928" stroke-width="2"/>'
+            '<text x="136" y="114" font-family="Georgia, serif" font-size="54" fill="#B88928" text-anchor="middle">R</text>'
+            '<text x="100" y="146" font-family="Georgia, serif" font-size="13" letter-spacing="3" fill="#B88928" text-anchor="middle">20 • 11 • 2026</text>'
+            '<path d="M58 158 Q80 166 95 164 M142 158 Q120 166 105 164" fill="none" stroke="#B88928" stroke-width="1.5"/>'
+            '<circle cx="100" cy="166" r="2.5" fill="#B88928"/>'
+            '</svg>'
+        )
 
     if clicavel:
-        return f"""
-        <a href="?voltar_inicio=1" target="_self" title="Voltar para a Tela Inicial"
-           style="display:inline-flex; align-items:center; justify-content:center; text-decoration:none;
-                  border-radius:50%; transition: transform 0.15s ease; cursor:pointer;">
-            {conteudo_img}
-        </a>
-        """
+        return (
+            '<a href="?voltar_inicio=1" target="_self" title="Voltar para a Tela Inicial" '
+            'style="display:inline-flex; align-items:center; justify-content:center; text-decoration:none; border-radius:50%; cursor:pointer;">'
+            f'{conteudo_img}'
+            '</a>'
+        )
     return conteudo_img
 
 # --- ESTILO CLARO + ROSA + ALINHAMENTO TOTAL + BARRA TRANSLÚCIDA ---
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
-    * {
-        box-sizing: border-box;
-    }
+* { box-sizing: border-box; }
 
-    .stApp {
-        background: linear-gradient(180deg, #F8F4F7 0%, #EFE7EE 100%);
-        color: #1F1B24;
-        font-family: 'Inter', sans-serif;
-    }
+.stApp {
+    background: linear-gradient(180deg, #F8F4F7 0%, #EFE7EE 100%);
+    color: #1F1B24;
+    font-family: 'Inter', sans-serif;
+}
 
-    [data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {
-        display: none !important;
-    }
+[data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {
+    display: none !important;
+}
 
-    .block-container {
-        padding-top: 1.1rem !important;
-        padding-bottom: 6.5rem !important;
-        padding-left: 1rem !important;
-        padding-right: 1rem !important;
-        max-width: 720px !important;
-        margin: 0 auto !important;
-    }
+.block-container {
+    padding-top: 1.1rem !important;
+    padding-bottom: 6.5rem !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+    max-width: 720px !important;
+    margin: 0 auto !important;
+}
 
-    /* Cabeçalho Alinhado */
-    .header-box {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        width: 100%;
-        margin-bottom: 14px;
-        padding: 4px 2px;
-    }
-    .top-date {
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 1.1px;
-        text-transform: uppercase;
-        color: #9E6B84;
-        margin-bottom: 2px;
-    }
-    .top-greeting {
-        font-family: 'Playfair Display', serif;
-        font-size: 27px;
-        font-weight: 700;
-        color: #1F1B24;
-        line-height: 1.15;
-    }
+.header-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 12px;
+    padding: 4px 2px;
+}
+.top-date {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    color: #9E6B84;
+    margin-bottom: 2px;
+}
+.top-greeting {
+    font-family: 'Playfair Display', serif;
+    font-size: 27px;
+    font-weight: 700;
+    color: #1F1B24;
+    line-height: 1.15;
+}
 
-    .section-kicker {
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 1px;
-        text-transform: uppercase;
-        color: #C2185B;
-        margin-top: 8px;
-        margin-bottom: 2px;
-    }
-    .section-title {
-        font-size: 17px;
-        font-weight: 700;
-        color: #1F1B24;
-        margin-bottom: 12px;
-    }
+.section-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #C2185B;
+    margin-top: 8px;
+    margin-bottom: 2px;
+}
+.section-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: #1F1B24;
+    margin-bottom: 12px;
+}
 
-    /* Grid 2 Colunas Perfeito (Nunca desalinhado) */
-    .grid-2 {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-        width: 100%;
-        margin-bottom: 12px;
-    }
+.grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 12px;
+}
 
-    /* Cards Destaque (Dia e Mês) com mesma altura e alinhamento */
-    .hero-card {
-        border-radius: 22px;
-        padding: 18px 12px;
-        color: #FFFFFF;
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        min-height: 112px;
-        box-shadow: 0 10px 24px rgba(233, 30, 99, 0.20);
-    }
-    .hero-dia {
-        background: linear-gradient(135deg, #F06292 0%, #D81B60 100%);
-    }
-    .hero-mes {
-        background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%);
-    }
-    .hero-label {
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 0.7px;
-        text-transform: uppercase;
-        opacity: 0.92;
-    }
-    .hero-value {
-        font-size: 22px;
-        font-weight: 700;
-        margin: 6px 0 4px 0;
-        line-height: 1.1;
-    }
-    .hero-sub {
-        font-size: 11px;
-        opacity: 0.9;
-    }
+.hero-card {
+    border-radius: 22px;
+    padding: 18px 12px;
+    color: #FFFFFF;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 112px;
+    box-shadow: 0 10px 24px rgba(233, 30, 99, 0.20);
+}
+.hero-dia { background: linear-gradient(135deg, #F06292 0%, #D81B60 100%); }
+.hero-mes { background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%); }
+.hero-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    opacity: 0.92;
+}
+.hero-value {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 6px 0 4px 0;
+    line-height: 1.1;
+}
+.hero-sub { font-size: 11px; opacity: 0.9; }
 
-    /* --- ANIMAÇÃO DE ONDAS DA ÁGUA EM MOVIMENTO --- */
-    @keyframes waveMove1 {
-        0% { transform: translateX(0); }
-        100% { transform: translateX(-50%); }
-    }
-    @keyframes waveMove2 {
-        0% { transform: translateX(-50%); }
-        100% { transform: translateX(0); }
-    }
+@keyframes waveMove1 {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+}
+@keyframes waveMove2 {
+    0% { transform: translateX(-50%); }
+    100% { transform: translateX(0); }
+}
 
-    .water-card {
-        position: relative;
-        background-color: #FFFFFF;
-        border-radius: 24px;
-        height: 225px;
-        padding: 16px 12px;
-        box-shadow: 0 10px 26px rgba(194, 24, 91, 0.08);
-        border: 1px solid rgba(233, 30, 99, 0.14);
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        align-items: center;
-    }
-    .water-header {
-        position: relative;
-        z-index: 4;
-        text-align: center;
-        width: 100%;
-    }
-    .water-title {
-        font-size: 14px;
-        font-weight: 700;
-        color: #1F1B24;
-        display: block;
-    }
-    .water-numbers {
-        font-size: 11px;
-        color: #7A6E7D;
-        display: block;
-        margin-top: 3px;
-    }
-    .water-numbers strong {
-        font-size: 13px;
-        color: #C2185B;
-    }
-    .water-footer {
-        position: relative;
-        z-index: 4;
-        text-align: center;
-        font-size: 11px;
-        font-weight: 700;
-        color: #4A3B47;
-        background: rgba(255, 255, 255, 0.88);
-        backdrop-filter: blur(6px);
-        padding: 5px 10px;
-        border-radius: 999px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-    }
-    .water-fill {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        background: linear-gradient(180deg, rgba(244, 143, 177, 0.72) 0%, rgba(233, 30, 99, 0.88) 100%);
-        transition: height 1s ease-in-out;
-        z-index: 1;
-    }
-    .wave-svg-back {
-        position: absolute;
-        top: -20px;
-        left: 0;
-        width: 200%;
-        height: 22px;
-        animation: waveMove2 7s linear infinite;
-        opacity: 0.45;
-        z-index: 1;
-    }
-    .wave-svg-front {
-        position: absolute;
-        top: -16px;
-        left: 0;
-        width: 200%;
-        height: 18px;
-        animation: waveMove1 4.5s linear infinite;
-        z-index: 2;
-    }
+.water-card {
+    position: relative;
+    background-color: #FFFFFF;
+    border-radius: 24px;
+    height: 225px;
+    padding: 16px 12px;
+    box-shadow: 0 10px 26px rgba(194, 24, 91, 0.08);
+    border: 1px solid rgba(233, 30, 99, 0.14);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+}
+.water-header {
+    position: relative;
+    z-index: 4;
+    text-align: center;
+    width: 100%;
+}
+.water-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1F1B24;
+    display: block;
+}
+.water-numbers {
+    font-size: 11px;
+    color: #7A6E7D;
+    display: block;
+    margin-top: 3px;
+}
+.water-numbers strong { font-size: 13px; color: #C2185B; }
+.water-footer {
+    position: relative;
+    z-index: 4;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #4A3B47;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(6px);
+    padding: 5px 10px;
+    border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+.water-fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background: linear-gradient(180deg, rgba(244, 143, 177, 0.72) 0%, rgba(233, 30, 99, 0.88) 100%);
+    transition: height 1s ease-in-out;
+    z-index: 1;
+}
+.wave-svg-back {
+    position: absolute;
+    top: -20px;
+    left: 0;
+    width: 200%;
+    height: 22px;
+    animation: waveMove2 7s linear infinite;
+    opacity: 0.45;
+    z-index: 1;
+}
+.wave-svg-front {
+    position: absolute;
+    top: -16px;
+    left: 0;
+    width: 200%;
+    height: 18px;
+    animation: waveMove1 4.5s linear infinite;
+    z-index: 2;
+}
 
-    .white-card {
-        background-color: #FFFFFF;
-        border-radius: 22px;
-        padding: 16px 18px;
-        box-shadow: 0 8px 24px rgba(194, 24, 91, 0.06);
-        border: 1px solid rgba(233, 30, 99, 0.08);
-        margin-bottom: 12px;
-    }
-    .card-accent-pink { border-left: 5px solid #E91E63; }
-    .card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
-    .card-accent-amber { border-left: 5px solid #F59E0B; }
+.white-card {
+    background-color: #FFFFFF;
+    border-radius: 22px;
+    padding: 16px 18px;
+    box-shadow: 0 8px 24px rgba(194, 24, 91, 0.06);
+    border: 1px solid rgba(233, 30, 99, 0.08);
+    margin-bottom: 12px;
+}
+.card-accent-pink { border-left: 5px solid #E91E63; }
+.card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
+.card-accent-amber { border-left: 5px solid #F59E0B; }
 
-    .tag-pink {
-        display: inline-block;
-        padding: 3px 10px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        background-color: #FCE4EC;
-        color: #C2185B;
-    }
+.tag-pink {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background-color: #FCE4EC;
+    color: #C2185B;
+}
 
-    .stProgress > div > div > div > div {
-        background-color: #E91E63 !important;
-    }
+.stProgress > div > div > div > div { background-color: #E91E63 !important; }
 
-    /* Botões gerais */
-    div.stButton > button {
-        width: 100%;
-        border-radius: 14px;
-        font-weight: 600;
-        border: 1px solid #F8BBD0;
-        background-color: #FFFFFF;
-        color: #C2185B;
-    }
-    div.stButton > button:hover {
-        background-color: #FCE4EC;
-        border-color: #E91E63;
-    }
-    div.stButton > button[kind="primary"] {
-        background-color: #E91E63 !important;
-        color: #FFFFFF !important;
-        border: none !important;
-    }
+div.stButton > button {
+    width: 100%;
+    border-radius: 14px;
+    font-weight: 600;
+    border: 1px solid #F8BBD0;
+    background-color: #FFFFFF;
+    color: #C2185B;
+}
+div.stButton > button:hover {
+    background-color: #FCE4EC;
+    border-color: #E91E63;
+}
+div.stButton > button[kind="primary"] {
+    background-color: #E91E63 !important;
+    color: #FFFFFF !important;
+    border: none !important;
+}
 
-    /* --- FILTROS DO TOPO EM GRID 2x2 PERFEITO NO CELULAR --- */
+/* --- 4 FILTROS ALINHADOS NA MESMA LINHA --- */
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 8px !important;
+    width: 100% !important;
+    align-items: end !important;
+    margin-bottom: 10px !important;
+}
+@media (max-width: 520px) {
     div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {
-        display: grid !important;
-        grid-template-columns: repeat(4, 1fr) !important;
-        gap: 6px !important;
-        width: 100% !important;
-        margin-bottom: 8px !important;
+        grid-template-columns: repeat(2, 1fr) !important;
     }
-    @media (max-width: 520px) {
-        div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {
-            grid-template-columns: repeat(2, 1fr) !important;
-            gap: 8px !important;
-        }
-    }
-    div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) > div {
-        width: 100% !important;
-        min-width: 0 !important;
-    }
+}
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) > div {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="element-container"]:has(#top-filters-marker) {
+    display: none !important;
+}
 
-    /* --- BARRA INFERIOR TRANSLÚCIDA 100% ALINHADA E CENTRALIZADA --- */
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
-        position: fixed !important;
-        bottom: 14px !important;
-        left: 50% !important;
-        transform: translateX(-50%) !important;
-        width: 92% !important;
-        max-width: 360px !important;
-        height: 58px !important;
-        background: rgba(255, 255, 255, 0.55) !important;
-        backdrop-filter: blur(18px) saturate(160%) !important;
-        -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
-        border-radius: 999px !important;
-        padding: 0 12px !important;
-        box-shadow: 0 8px 28px rgba(31, 27, 36, 0.14) !important;
-        border: 1px solid rgba(255, 255, 255, 0.70) !important;
-        z-index: 9999 !important;
-        display: grid !important;
-        grid-template-columns: repeat(5, 1fr) !important;
-        align-items: center !important;
-        justify-items: center !important;
-        gap: 0px !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {
-        width: 100% !important;
-        height: 58px !important;
-        min-width: 0 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 0 !important;
-        margin: 0 !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {
-        display: flex !important;
-        flex-direction: row !important;
-        align-items: center !important;
-        justify-content: center !important;
-        width: 100% !important;
-        height: 100% !important;
-        gap: 0 !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"] {
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        width: auto !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
-        border-radius: 50% !important;
-        padding: 0 !important;
-        width: 42px !important;
-        min-width: 42px !important;
-        max-width: 42px !important;
-        height: 42px !important;
-        min-height: 42px !important;
-        border: none !important;
-        box-shadow: none !important;
-        background-color: transparent !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 0 !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {
-        background-color: rgba(233, 30, 99, 0.88) !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {
-        font-size: 19px !important;
-        line-height: 1 !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
+/* --- BARRA INFERIOR TRANSLÚCIDA 100% ALINHADA E CENTRALIZADA --- */
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
+    position: fixed !important;
+    bottom: 14px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: 92% !important;
+    max-width: 360px !important;
+    height: 58px !important;
+    background: rgba(255, 255, 255, 0.55) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    border-radius: 999px !important;
+    padding: 0 12px !important;
+    box-shadow: 0 8px 28px rgba(31, 27, 36, 0.14) !important;
+    border: 1px solid rgba(255, 255, 255, 0.70) !important;
+    z-index: 9999 !important;
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr) !important;
+    align-items: center !important;
+    justify-items: center !important;
+    gap: 0px !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {
+    width: 100% !important;
+    height: 58px !important;
+    min-width: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 100% !important;
+    gap: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"] {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"]:has(#bottom-nav-marker) {
+    display: none !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
+    border-radius: 50% !important;
+    padding: 0 !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+    height: 42px !important;
+    min-height: 42px !important;
+    border: none !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 0 !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {
+    background-color: rgba(233, 30, 99, 0.88) !important;
+}
+div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {
+    font-size: 19px !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -413,13 +395,15 @@ if st.session_state.usuario_logado is None:
     st.write("")
     _, col_login, _ = st.columns([1, 2, 1])
     with col_login:
-        st.markdown(f"""
-        <div class="white-card" style="text-align:center; padding: 28px 24px;">
-            <div style="display:flex; justify-content:center; margin-bottom: 10px;">{obter_logo_html(96, clicavel=False)}</div>
-            <div style="font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 700; color: #1F1B24;">Portal Finanças</div>
-            <div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito</div>
-        </div>
-        """, unsafe_allow_html=True)
+        logo_login = obter_logo_html(96, clicavel=False)
+        st.markdown(
+            f'<div class="white-card" style="text-align:center; padding: 28px 24px;">'
+            f'<div style="display:flex; justify-content:center; margin-bottom: 10px;">{logo_login}</div>'
+            '<div style="font-family: \'Playfair Display\', serif; font-size: 26px; font-weight: 700; color: #1F1B24;">Portal Finanças</div>'
+            '<div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito</div>'
+            '</div>',
+            unsafe_allow_html=True
+        )
 
         with st.form("form_login"):
             usuarios_validos = dict(st.secrets.get("usuarios", {"Roberto": "1234", "Nathalia": "1234"}))
@@ -530,22 +514,21 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     if precisa_reset:
         st.rerun()
 
-# --- CABEÇALHO COM MONOGRAMA CLICÁVEL PARA VOLTAR AO INÍCIO ---
-st.markdown(f"""
-<div class="header-box">
-    <div>
-        <div class="top-date">{data_extenso}</div>
-        <div class="top-greeting">Olá, {usuario_atual}</div>
-    </div>
-    <div>{obter_logo_html(62, clicavel=True)}</div>
-</div>
-""", unsafe_allow_html=True)
+# --- CABEÇALHO COM MONOGRAMA CLICÁVEL (SEM RECUO DE 4 ESPAÇOS) ---
+logo_header = obter_logo_html(62, clicavel=True)
+st.markdown(
+    f'<div class="header-box">'
+    f'<div><div class="top-date">{data_extenso}</div><div class="top-greeting">Olá, {usuario_atual}</div></div>'
+    f'<div>{logo_header}</div>'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 # --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO (GRID ALINHADO) ---
 f_dia_col, f_mes_col, f_ano_col, f_user_col = st.columns(4)
 
 with f_dia_col:
-    st.markdown('<div id="top-filters-marker"></div>', unsafe_allow_html=True)
+    st.markdown('<span id="top-filters-marker"></span>', unsafe_allow_html=True)
     opcoes_dias = ["Todos"] + [f"{d:02d}" for d in range(1, 32)]
     filtro_dia = st.selectbox("Dia", opcoes_dias, index=0)
 
@@ -610,57 +593,52 @@ pct_real_dia = (despesas_dia / cota_diaria_total) * 100 if cota_diaria_total > 0
 pct_visual_dia = min(max(pct_real_dia, 10.0), 100.0) if despesas_dia > 0 else 0.0
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (GRID 100% ALINHADO)
+# PÁGINA 1: INÍCIO (HTML COMPACTO SEM RECUOS PARA NÃO VIRAR BLOCO DE CÓDIGO)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     lbl_dia_titulo = f"DIA {dia_ref_str}/{filtro_mes_num}" if filtro_dia != "Todos" else f"HOJE ({dia_ref_str}/{filtro_mes_num})"
 
-    onda_svg = """
-    <svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width:100%; height:100%; display:block;">
-        <path d="M0,40 C150,90 350,0 600,40 C850,80 1050,10 1200,40 L1200,120 L0,120 Z" fill="#F48FB1"></path>
-    </svg>
-    """
+    onda_svg = '<svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width:100%; height:100%; display:block;"><path d="M0,40 C150,90 350,0 600,40 C850,80 1050,10 1200,40 L1200,120 L0,120 Z" fill="#F48FB1"></path></svg>'
 
-    st.markdown(f"""
-    <div class="grid-2">
-        <div class="hero-card hero-dia">
-            <div class="hero-label">LIBERADO NO DIA ({lbl_dia_titulo})</div>
-            <div class="hero-value">R$ {liberado_dia:,.2f}</div>
-            <div class="hero-sub">Cota do dia: R$ {cota_diaria_total:,.2f}</div>
-        </div>
-        <div class="hero-card hero-mes">
-            <div class="hero-label">LIBERADO NO MÊS ({filtro_mes_num}/{filtro_ano})</div>
-            <div class="hero-value">R$ {liberado_mes:,.2f}</div>
-            <div class="hero-sub">Orçamento mês: R$ {orcamento_total:,.2f}</div>
-        </div>
-    </div>
-
-    <div class="grid-2">
-        <div class="water-card">
-            <div class="water-header">
-                <span class="water-title">Consumo do Dia</span>
-                <span class="water-numbers"><strong>R$ {despesas_dia:,.2f}</strong> / R$ {cota_diaria_total:,.2f}</span>
-            </div>
-            <div class="water-fill" style="height: {pct_visual_dia:.1f}%;">
-                <div class="wave-svg-back">{onda_svg}</div>
-                <div class="wave-svg-front">{onda_svg}</div>
-            </div>
-            <div class="water-footer">{pct_real_dia:.0f}% da cota do dia</div>
-        </div>
-
-        <div class="water-card">
-            <div class="water-header">
-                <span class="water-title">Consumo do Mês</span>
-                <span class="water-numbers"><strong>R$ {despesas_mes:,.2f}</strong> / R$ {orcamento_total:,.2f}</span>
-            </div>
-            <div class="water-fill" style="height: {pct_visual_mes:.1f}%;">
-                <div class="wave-svg-back">{onda_svg}</div>
-                <div class="wave-svg-front">{onda_svg}</div>
-            </div>
-            <div class="water-footer">{pct_real_mes:.1f}% do orçamento do mês</div>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    html_inicio = (
+        '<div class="grid-2">'
+        '<div class="hero-card hero-dia">'
+        f'<div class="hero-label">LIBERADO NO DIA ({lbl_dia_titulo})</div>'
+        f'<div class="hero-value">R$ {liberado_dia:,.2f}</div>'
+        f'<div class="hero-sub">Cota do dia: R$ {cota_diaria_total:,.2f}</div>'
+        '</div>'
+        '<div class="hero-card hero-mes">'
+        f'<div class="hero-label">LIBERADO NO MÊS ({filtro_mes_num}/{filtro_ano})</div>'
+        f'<div class="hero-value">R$ {liberado_mes:,.2f}</div>'
+        f'<div class="hero-sub">Orçamento mês: R$ {orcamento_total:,.2f}</div>'
+        '</div>'
+        '</div>'
+        '<div class="grid-2">'
+        '<div class="water-card">'
+        '<div class="water-header">'
+        '<span class="water-title">Consumo do Dia</span>'
+        f'<span class="water-numbers"><strong>R$ {despesas_dia:,.2f}</strong> / R$ {cota_diaria_total:,.2f}</span>'
+        '</div>'
+        f'<div class="water-fill" style="height: {pct_visual_dia:.1f}%;">'
+        f'<div class="wave-svg-back">{onda_svg}</div>'
+        f'<div class="wave-svg-front">{onda_svg}</div>'
+        '</div>'
+        f'<div class="water-footer">{pct_real_dia:.0f}% da cota do dia</div>'
+        '</div>'
+        '<div class="water-card">'
+        '<div class="water-header">'
+        '<span class="water-title">Consumo do Mês</span>'
+        f'<span class="water-numbers"><strong>R$ {despesas_mes:,.2f}</strong> / R$ {orcamento_total:,.2f}</span>'
+        '</div>'
+        f'<div class="water-fill" style="height: {pct_visual_mes:.1f}%;">'
+        f'<div class="wave-svg-back">{onda_svg}</div>'
+        f'<div class="wave-svg-front">{onda_svg}</div>'
+        '</div>'
+        f'<div class="water-footer">{pct_real_mes:.1f}% do orçamento do mês</div>'
+        '</div>'
+        '</div>'
+    )
+    st.markdown(html_inicio, unsafe_allow_html=True)
 
 # ==============================================================================
 # PÁGINA 2: CONTAS FIXAS
@@ -717,16 +695,17 @@ elif st.session_state.pagina_atual == "Contas":
             sla_txt = "✅ PAGO" if pago else ("🚨 VENCIDA" if atrasado else (f"⚠️ Vence dia {dia_v}" if alerta else f"📅 Dia {dia_v}"))
 
             with cols[i % 2]:
-                st.markdown(f"""
-                <div class="{card_cls}" style="margin-bottom:8px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <strong style="font-size:16px;">{row['Conta']}</strong>
-                        <span class="tag-pink">{row['Responsavel']}</span>
-                    </div>
-                    <div style="font-size:20px; font-weight:700; color:#C2185B; margin:6px 0;">R$ {float(row['Valor_Previsto']):,.2f}</div>
-                    <div style="font-size:12px; color:#7A6E7D;">{row['Categoria']} • {sla_txt}</div>
-                </div>
-                """, unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="{card_cls}" style="margin-bottom:8px;">'
+                    '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                    f'<strong style="font-size:16px;">{row["Conta"]}</strong>'
+                    f'<span class="tag-pink">{row["Responsavel"]}</span>'
+                    '</div>'
+                    f'<div style="font-size:20px; font-weight:700; color:#C2185B; margin:6px 0;">R$ {float(row["Valor_Previsto"]):,.2f}</div>'
+                    f'<div style="font-size:12px; color:#7A6E7D;">{row["Categoria"]} • {sla_txt}</div>'
+                    '</div>',
+                    unsafe_allow_html=True
+                )
 
                 aguardando = (st.session_state.confirmar_id == f"conta_{row['ID']}")
                 lbl = ("⚠️ Confirmar Reversão" if aguardando else "↩️ Reverter") if pago else ("⚡ Clique novamente p/ Confirmar!" if aguardando else "💛 Marcar Pago (2x)")
@@ -799,12 +778,13 @@ elif st.session_state.pagina_atual == "Extrato":
 
     receitas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Receita"]["Valor"].sum()) if not df_l_filt.empty else 0.0
     despesas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
-    st.markdown(f"""
-    <div class="white-card" style="display:flex; justify-content:space-around; text-align:center;">
-        <div><span style="font-size:11px; color:#7A6E7D;">ENTRADAS</span><br><strong style="color:#10B981; font-size:17px;">R$ {receitas_filt:,.2f}</strong></div>
-        <div><span style="font-size:11px; color:#7A6E7D;">SAÍDAS</span><br><strong style="color:#C2185B; font-size:17px;">R$ {despesas_filt:,.2f}</strong></div>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="white-card" style="display:flex; justify-content:space-around; text-align:center;">'
+        f'<div><span style="font-size:11px; color:#7A6E7D;">ENTRADAS</span><br><strong style="color:#10B981; font-size:17px;">R$ {receitas_filt:,.2f}</strong></div>'
+        f'<div><span style="font-size:11px; color:#7A6E7D;">SAÍDAS</span><br><strong style="color:#C2185B; font-size:17px;">R$ {despesas_filt:,.2f}</strong></div>'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
     if df_l_filt.empty:
         st.markdown('<div class="white-card">Nenhum lançamento encontrado para este filtro.</div>', unsafe_allow_html=True)
@@ -818,17 +798,18 @@ elif st.session_state.pagina_atual == "Extrato":
             eh_rec = r_l["Tipo"] == "Receita"
             cor_v = "#10B981" if eh_rec else "#C2185B"
             sinal = "+" if eh_rec else "-"
-            st.markdown(f"""
-            <div class="white-card" style="padding:14px 18px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <div>
-                        <strong>{r_l['Descricao']}</strong> <span class="tag-pink">{r_l['Responsavel']}</span>
-                        <div style="font-size:12px; color:#7A6E7D;">{r_l['Data']} • {r_l['Categoria']} • {r_l['Forma_Pagamento']}</div>
-                    </div>
-                    <div style="font-size:16px; font-weight:700; color:{cor_v};">{sinal} R$ {float(r_l['Valor']):,.2f}</div>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+            st.markdown(
+                '<div class="white-card" style="padding:14px 18px; margin-bottom:10px;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                '<div>'
+                f'<strong>{r_l["Descricao"]}</strong> <span class="tag-pink">{r_l["Responsavel"]}</span>'
+                f'<div style="font-size:12px; color:#7A6E7D;">{r_l["Data"]} • {r_l["Categoria"]} • {r_l["Forma_Pagamento"]}</div>'
+                '</div>'
+                f'<div style="font-size:16px; font-weight:700; color:{cor_v};">{sinal} R$ {float(r_l["Valor"]):,.2f}</div>'
+                '</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
 
 # ==============================================================================
 # PÁGINA 5: ORÇAMENTOS POR CATEGORIA, CARTÕES & METAS
@@ -872,15 +853,16 @@ elif st.session_state.pagina_atual == "Metas":
             livre_cat = lim_cat - gasto_cat
             pct_cat = min(gasto_cat / lim_cat, 1.0) if lim_cat > 0 else 0.0
             cor_livre = "#10B981" if livre_cat >= 0 else "#DC2626"
-            st.markdown(f"""
-            <div class="white-card" style="padding:14px 18px; margin-bottom:8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong>{cat_nome}</strong>
-                    <span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: R$ {livre_cat:,.2f}</span>
-                </div>
-                <div style="font-size:12px; color:#7A6E7D;">Gasto R$ {gasto_cat:,.2f} de R$ {lim_cat:,.2f}</div>
-            </div>
-            """, unsafe_allow_html=True)
+            st.markdown(
+                '<div class="white-card" style="padding:14px 18px; margin-bottom:8px;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                f'<strong>{cat_nome}</strong>'
+                f'<span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: R$ {livre_cat:,.2f}</span>'
+                '</div>'
+                f'<div style="font-size:12px; color:#7A6E7D;">Gasto R$ {gasto_cat:,.2f} de R$ {lim_cat:,.2f}</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
             st.progress(pct_cat)
 
     if not df_metas.empty:
@@ -889,17 +871,18 @@ elif st.session_state.pagina_atual == "Metas":
             limite = float(row["Limite_ou_Meta"])
             atual = float(row["Valor_Atual"])
             pct = min(atual / limite, 1.0) if limite > 0 else 0.0
-            st.markdown(f"""
-            <div class="white-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <strong style="font-size:16px;">{row['Item']}</strong>
-                    <span class="tag-pink">{row['Responsavel']}</span>
-                </div>
-                <div style="font-size:14px; margin-top:6px;">
-                    <strong style="color:#C2185B;">R$ {atual:,.2f}</strong> de R$ {limite:,.2f} ({pct*100:.0f}%)
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+            st.markdown(
+                '<div class="white-card">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                f'<strong style="font-size:16px;">{row["Item"]}</strong>'
+                f'<span class="tag-pink">{row["Responsavel"]}</span>'
+                '</div>'
+                '<div style="font-size:14px; margin-top:6px;">'
+                f'<strong style="color:#C2185B;">R$ {atual:,.2f}</strong> de R$ {limite:,.2f} ({pct*100:.0f}%)'
+                '</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
             st.progress(pct)
 
     st.write("")
@@ -920,7 +903,7 @@ abas_nav = [
 ]
 
 with nav_cols[0]:
-    st.markdown('<div id="bottom-nav-marker"></div>', unsafe_allow_html=True)
+    st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
 
 for col_n, (chave, icone) in zip(nav_cols, abas_nav):
     with col_n:
