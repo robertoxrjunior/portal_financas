@@ -8,6 +8,7 @@ import time
 import json
 import base64
 import os
+import re
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
@@ -55,13 +56,19 @@ def obter_logo_data_uri():
 
 logo_uri = obter_logo_data_uri()
 
-# --- FUNÇÃO AUXILIAR PARA AVANÇAR MESES NAS PARCELAS ---
+# --- FUNÇÃO AUXILIAR PARA AVANÇAR/RECUAR MESES ---
 def avancar_mes_data(data_base, meses_add):
-    ano = data_base.year + (data_base.month - 1 + meses_add) // 12
-    mes = (data_base.month - 1 + meses_add) % 12 + 1
+    total_meses = data_base.year * 12 + (data_base.month - 1) + meses_add
+    ano = total_meses // 12
+    mes = total_meses % 12 + 1
     ultimo_dia = calendar.monthrange(ano, mes)[1]
     dia = min(data_base.day, ultimo_dia)
     return data_base.replace(year=ano, month=mes, day=dia)
+
+def obter_mes_anterior_str(ano_str, mes_num_str):
+    dt_ref = datetime(int(ano_str), int(mes_num_str), 1)
+    dt_ant = avancar_mes_data(dt_ref, -1)
+    return dt_ant.strftime("%Y-%m")
 
 # --- DEFINIÇÃO DA PALETA DE CORES POR USUÁRIO ---
 if "usuario_logado" not in st.session_state:
@@ -708,6 +715,30 @@ def checar_duplo_clique(item_id):
     st.session_state.confirmar_ts = agora
     return False
 
+# --- FUNÇÃO DE INTEGRAÇÃO AUTOMÁTICA COM CARTÕES DE CRÉDITO ---
+def atualizar_fatura_cartao(df_m, ws_m, responsavel, delta_valor):
+    if df_m.empty or "Tipo" not in df_m.columns:
+        return
+    cartoes = df_m[df_m["Tipo"].astype(str).str.strip() == "Cartão de Crédito"]
+    if cartoes.empty:
+        return
+    alvo_idx = None
+    for idx_m, r_m in cartoes.iterrows():
+        if str(r_m["Responsavel"]).strip() == str(responsavel).strip():
+            alvo_idx = idx_m
+            break
+    if alvo_idx is None:
+        for idx_m, r_m in cartoes.iterrows():
+            if str(r_m["Responsavel"]).strip() == "Ambos":
+                alvo_idx = idx_m
+                break
+    if alvo_idx is None:
+        alvo_idx = cartoes.index[0]
+
+    val_atual = float(df_m.loc[alvo_idx, "Valor_Atual"])
+    novo_val = max(round(val_atual + float(delta_valor), 2), 0.0)
+    ws_m.update_cell(int(alvo_idx) + 2, 4, novo_val)
+
 hoje = datetime.now()
 mes_atual = hoje.strftime("%Y-%m")
 ano_atual_str = hoje.strftime("%Y")
@@ -956,7 +987,7 @@ if st.session_state.pagina_atual == "Início":
     st.markdown(html_inicio, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 2: CONTAS FIXAS
+# PÁGINA 2: CONTAS FIXAS (COM ABATE AUTOMÁTICO DE FATURA DE CARTÃO)
 # ==============================================================================
 elif st.session_state.pagina_atual == "Contas":
     st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
@@ -966,7 +997,7 @@ elif st.session_state.pagina_atual == "Contas":
     with c_add:
         with st.expander("➕ Nova Conta Fixa"):
             with st.form("form_nova_conta", clear_on_submit=True):
-                nc_nome = st.text_input("Nome da Conta", placeholder="Ex: Condomínio, Energia...")
+                nc_nome = st.text_input("Nome da Conta", placeholder="Ex: Condomínio, Fatura Cartão...")
                 nc_cat = st.selectbox(
                     "Categoria",
                     ["Moradia", "Assinaturas", "Saúde", "Transporte", "Alimentação", "Outros"]
@@ -1074,6 +1105,8 @@ elif st.session_state.pagina_atual == "Contas":
                         linha = int(idx) + 2
                         ws_contas.update_cell(linha, 7, novo_st)
                         ws_contas.update_cell(linha, 8, mes_atual)
+                        nome_conta_lower = str(row["Conta"]).lower()
+                        eh_fatura_cartao = ("cartão" in nome_conta_lower) or ("cartao" in nome_conta_lower) or ("fatura" in nome_conta_lower)
                         if novo_st == "Pago":
                             novo_id = (
                                 int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1)
@@ -1095,36 +1128,85 @@ elif st.session_state.pagina_atual == "Contas":
                                 ],
                                 value_input_option="USER_ENTERED"
                             )
+                            if eh_fatura_cartao:
+                                atualizar_fatura_cartao(
+                                    df_metas, ws_metas, row["Responsavel"], -float(row["Valor_Previsto"])
+                                )
+                        else:
+                            if eh_fatura_cartao:
+                                atualizar_fatura_cartao(
+                                    df_metas, ws_metas, row["Responsavel"], float(row["Valor_Previsto"])
+                                )
                         st.cache_data.clear()
                         st.rerun()
                     else:
                         st.rerun()
 
 # ==============================================================================
-# PÁGINA 3: LANÇAR NOVO GASTO OU RECEITA (COM PARCELAMENTO)
+# PÁGINA 3: LANÇAR NOVO GASTO OU RECEITA (ATALHOS 1 TOQUE + PARCELAS + CARTÃO)
 # ==============================================================================
 elif st.session_state.pagina_atual == "Lançar":
     st.markdown('<div class="section-kicker">REGISTRO RÁPIDO</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Novo Lançamento</div>', unsafe_allow_html=True)
 
+    # --- ATALHOS DE 1 TOQUE ---
+    if "atalho_desc" not in st.session_state:
+        st.session_state.atalho_desc = ""
+    if "atalho_cat" not in st.session_state:
+        st.session_state.atalho_cat = "Alimentação"
+    if "atalho_pag" not in st.session_state:
+        st.session_state.atalho_pag = "Conta Conjunta"
+
+    atalhos = [
+        ("☕ Café", "Café / Padaria", "Alimentação", "Débito"),
+        ("⛽ Posto", "Combustível", "Transporte", "Cartão Crédito"),
+        ("🛒 Mercado", "Supermercado", "Alimentação", "Cartão Crédito"),
+        ("🚗 Uber", "Uber / Estacionamento", "Transporte", "Cartão Crédito")
+    ]
+    st.markdown('<div style="font-size:11px; font-weight:700; color:#7A6E7D; margin-bottom:6px;">ATALHOS RÁPIDOS (PREENCHE AUTOMÁTICO)</div>', unsafe_allow_html=True)
+    cols_at = st.columns(4)
+    for col_a, (lbl_a, desc_a, cat_a, pag_a) in zip(cols_at, atalhos):
+        with col_a:
+            if st.button(lbl_a, key=f"at_{lbl_a}"):
+                st.session_state.atalho_desc = desc_a
+                st.session_state.atalho_cat = cat_a
+                st.session_state.atalho_pag = pag_a
+                st.rerun()
+
     st.markdown('<div class="white-card">', unsafe_allow_html=True)
     with st.form("form_lanc_mobile", clear_on_submit=True):
         f_tipo = st.radio("Tipo de Movimentação", ["Despesa", "Receita"], horizontal=True)
-        f_desc = st.text_input("O que foi?", placeholder="Ex: Mercado, Jantar, Uber, Salário...")
+        f_desc = st.text_input(
+            "O que foi?",
+            value=st.session_state.atalho_desc,
+            placeholder="Ex: Mercado, Jantar, Uber, Salário..."
+        )
         c1, c2 = st.columns(2)
         f_valor = c1.number_input("Valor Total (R$)", min_value=0.01, step=10.0, format="%.2f")
-        f_cat = c2.selectbox(
-            "Categoria",
-            [
-                "Alimentação", "Restaurante/Lazer", "Moradia", "Transporte",
-                "Saúde", "Assinaturas", "Salário/Renda", "Outros"
-            ]
+
+        lista_cats_form = [
+            "Alimentação", "Restaurante/Lazer", "Moradia", "Transporte",
+            "Saúde", "Assinaturas", "Salário/Renda", "Outros"
+        ]
+        idx_cat_at = (
+            lista_cats_form.index(st.session_state.atalho_cat)
+            if st.session_state.atalho_cat in lista_cats_form
+            else 0
         )
+        f_cat = c2.selectbox("Categoria", lista_cats_form, index=idx_cat_at)
+
         c3, c4 = st.columns(2)
         opcoes_resp = ["Nathalia", "Roberto", "Ambos"]
         idx_resp_padrao = opcoes_resp.index(usuario_atual) if usuario_atual in opcoes_resp else 0
         f_resp = c3.selectbox("Quem fez o gasto?", opcoes_resp, index=idx_resp_padrao)
-        f_pag = c4.selectbox("Forma de Pagamento", ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"])
+
+        lista_pags_form = ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"]
+        idx_pag_at = (
+            lista_pags_form.index(st.session_state.atalho_pag)
+            if st.session_state.atalho_pag in lista_pags_form
+            else 0
+        )
+        f_pag = c4.selectbox("Forma de Pagamento", lista_pags_form, index=idx_pag_at)
 
         c5, c6 = st.columns(2)
         f_data = c5.date_input("Data (1ª parcela)", value=hoje)
@@ -1141,6 +1223,7 @@ elif st.session_state.pagina_atual == "Lançar":
                 valor_total = round(float(f_valor), 2)
                 valor_parc = round(valor_total / qtd_p, 2)
                 novas_linhas = []
+                valor_fatura_mes_atual = 0.0
 
                 for p in range(qtd_p):
                     data_p = avancar_mes_data(f_data, p)
@@ -1154,6 +1237,9 @@ elif st.session_state.pagina_atual == "Lançar":
                         val_p = round(valor_total - valor_parc * (qtd_p - 1), 2)
                     else:
                         val_p = valor_parc
+
+                    if mes_p == mes_atual:
+                        valor_fatura_mes_atual += val_p
 
                     novas_linhas.append([
                         base_id + p,
@@ -1169,6 +1255,14 @@ elif st.session_state.pagina_atual == "Lançar":
                     ])
 
                 ws_lanc.append_rows(novas_linhas, value_input_option="USER_ENTERED")
+
+                # Integração automática com Cartão de Crédito na aba Metas_Cartoes
+                if f_tipo == "Despesa" and f_pag == "Cartão Crédito" and valor_fatura_mes_atual > 0:
+                    atualizar_fatura_cartao(df_metas, ws_metas, f_resp, valor_fatura_mes_atual)
+
+                st.session_state.atalho_desc = ""
+                st.session_state.atalho_cat = "Alimentação"
+                st.session_state.atalho_pag = "Conta Conjunta"
                 st.cache_data.clear()
                 st.session_state.mes_num_sel = f_data.strftime("%m")
                 st.session_state.ano_sel = f_data.strftime("%Y")
@@ -1186,28 +1280,94 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 4: EXTRATO DETALHADO, EDIÇÃO/EXCLUSÃO & GRÁFICOS
+# PÁGINA 4: EXTRATO DETALHADO, BALANÇO REAL, BUSCA & EDIÇÃO/EXCLUSÃO
 # ==============================================================================
 elif st.session_state.pagina_atual == "Extrato":
-    st.markdown('<div class="section-kicker">HISTÓRICO COMPLETO</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Gastos Detalhados e Análise</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-kicker">FECHAMENTO & HISTÓRICO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Balanço Real e Extrato Detalhado</div>', unsafe_allow_html=True)
 
-    receitas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Receita"]["Valor"].sum()) if not df_l_filt.empty else 0.0
-    despesas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
-    html_resumo = (
-        '<div class="white-card" style="display:flex; justify-content:space-around; text-align:center;">'
-        f'<div><span style="font-size:11px; color:#7A6E7D;">ENTRADAS</span><br>'
-        f'<strong style="color:#10B981; font-size:17px;">R$ {receitas_filt:,.2f}</strong></div>'
-        f'<div><span style="font-size:11px; color:#7A6E7D;">SAÍDAS</span><br>'
-        f'<strong style="color:{tema["primaria"]}; font-size:17px;">R$ {despesas_filt:,.2f}</strong></div>'
+    # --- VISÃO DE FECHAMENTO & BALANÇO REAL DO MÊS + COMPARATIVO MÊS ANTERIOR ---
+    receitas_mes_total = (
+        float(df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Receita"]["Valor"].sum())
+        if not df_l_mes.empty
+        else 0.0
+    )
+    saldo_liquido_mes = receitas_mes_total - despesas_mes
+    taxa_poupanca = (
+        (saldo_liquido_mes / receitas_mes_total) * 100
+        if receitas_mes_total > 0
+        else 0.0
+    )
+
+    mes_ant_str = obter_mes_anterior_str(filtro_ano, filtro_mes_num)
+    df_l_ant = (
+        df_lanc[df_lanc["Mes_Referencia"].astype(str).str.strip() == mes_ant_str].copy()
+        if not df_lanc.empty
+        else pd.DataFrame()
+    )
+    if not df_l_ant.empty and filtro_resp != "Todos":
+        df_l_ant = df_l_ant[df_l_ant["Responsavel"].astype(str).str.strip() == filtro_resp]
+    despesas_mes_ant = (
+        float(df_l_ant[df_l_ant["Tipo"].astype(str).str.strip() == "Despesa"]["Valor"].sum())
+        if not df_l_ant.empty
+        else 0.0
+    )
+
+    if despesas_mes_ant > 0:
+        var_pct = ((despesas_mes - despesas_mes_ant) / despesas_mes_ant) * 100
+        sinal_var = "+" if var_pct > 0 else ""
+        cor_var = "#DC2626" if var_pct > 0 else "#10B981"
+        txt_comp = f'<span style="color:{cor_var}; font-weight:700;">{sinal_var}{var_pct:.1f}% vs. mês anterior</span>'
+    else:
+        txt_comp = '<span style="color:#7A6E7D;">Sem histórico no mês anterior</span>'
+
+    cor_saldo_liq = "#10B981" if saldo_liquido_mes >= 0 else "#DC2626"
+    html_balanco = (
+        '<div class="white-card" style="padding:16px 18px;">'
+        '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">'
+        f'<span style="font-size:11px; font-weight:700; color:{tema["kicker"]}; letter-spacing:0.8px;">BALANÇO REAL ({filtro_mes_num}/{filtro_ano})</span>'
+        f'<span style="font-size:11px;">{txt_comp}</span>'
+        '</div>'
+        '<div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; text-align:center;">'
+        '<div><span style="font-size:10px; color:#7A6E7D; font-weight:700;">ENTRADAS</span><br>'
+        f'<strong style="color:#10B981; font-size:15px;">R$ {receitas_mes_total:,.2f}</strong></div>'
+        '<div><span style="font-size:10px; color:#7A6E7D; font-weight:700;">SAÍDAS</span><br>'
+        f'<strong style="color:{tema["primaria"]}; font-size:15px;">R$ {despesas_mes:,.2f}</strong></div>'
+        '<div><span style="font-size:10px; color:#7A6E7D; font-weight:700;">SALDO LÍQUIDO</span><br>'
+        f'<strong style="color:{cor_saldo_liq}; font-size:15px;">R$ {saldo_liquido_mes:,.2f}</strong></div>'
+        '</div>'
+        '<div style="margin-top:10px; padding-top:8px; border-top:1px solid #F1F5F9; '
+        'display:flex; justify-content:space-between; font-size:11px; color:#64748B;">'
+        f'<span>Taxa de poupança: <strong>{taxa_poupanca:.1f}%</strong></span>'
+        f'<span>Mês anterior: <strong>R$ {despesas_mes_ant:,.2f}</strong></span>'
+        '</div>'
         '</div>'
     )
-    st.markdown(html_resumo, unsafe_allow_html=True)
+    st.markdown(html_balanco, unsafe_allow_html=True)
 
-    # --- PAINEL DE EDIÇÃO E EXCLUSÃO DE LANÇAMENTOS ---
-    if not df_l_filt.empty:
+    # --- BUSCA POR TEXTO E FILTROS DE CATEGORIA / PAGAMENTO ---
+    df_l_exibir = df_l_filt.copy()
+    if not df_l_exibir.empty:
+        b_col1, b_col2, b_col3 = st.columns([2, 1.3, 1.3])
+        busca_txt = b_col1.text_input("🔎 Buscar", placeholder="Ex: Mercado, Uber, Pix...")
+        cats_disp = ["Todas"] + sorted(df_l_exibir["Categoria"].astype(str).unique().tolist())
+        cat_ext_sel = b_col2.selectbox("Categoria", cats_disp)
+        pags_disp = ["Todas"] + sorted(df_l_exibir["Forma_Pagamento"].astype(str).unique().tolist())
+        pag_ext_sel = b_col3.selectbox("Pagamento", pags_disp)
+
+        if busca_txt.strip():
+            df_l_exibir = df_l_exibir[
+                df_l_exibir["Descricao"].astype(str).str.contains(busca_txt.strip(), case=False, na=False)
+            ]
+        if cat_ext_sel != "Todas":
+            df_l_exibir = df_l_exibir[df_l_exibir["Categoria"].astype(str) == cat_ext_sel]
+        if pag_ext_sel != "Todas":
+            df_l_exibir = df_l_exibir[df_l_exibir["Forma_Pagamento"].astype(str) == pag_ext_sel]
+
+    # --- PAINEL DE EDIÇÃO E EXCLUSÃO (INDIVIDUAL OU PARCELAS RESTANTES) ---
+    if not df_l_exibir.empty:
         with st.expander("✏️ Editar ou Excluir Lançamento"):
-            df_l_ord_edit = df_l_filt.sort_values(by="Data", ascending=False)
+            df_l_ord_edit = df_l_exibir.sort_values(by="Data", ascending=False)
             opcoes_l = {}
             for idx_l, r_l in df_l_ord_edit.iterrows():
                 sinal_l = "+" if str(r_l["Tipo"]).strip() == "Receita" else "-"
@@ -1284,14 +1444,23 @@ elif st.session_state.pagina_atual == "Extrato":
                     else:
                         st.warning("A descrição não pode ficar vazia.")
 
+            # Exclusão individual
             aguardando_del = (st.session_state.confirmar_id == f"del_lanc_{idx_sel_l}")
             lbl_del = (
                 "⚡ Clique novamente para CONFIRMAR EXCLUSÃO!"
                 if aguardando_del
-                else "🗑️ Excluir Lançamento (2x)"
+                else "🗑️ Excluir Apenas Este Lançamento (2x)"
             )
             if st.button(lbl_del, key=f"btn_del_lanc_{idx_sel_l}"):
                 if checar_duplo_clique(f"del_lanc_{idx_sel_l}"):
+                    if (
+                        str(row_sel_l["Tipo"]).strip() == "Despesa"
+                        and str(row_sel_l["Forma_Pagamento"]).strip() == "Cartão Crédito"
+                        and str(row_sel_l["Mes_Referencia"]).strip() == mes_atual
+                    ):
+                        atualizar_fatura_cartao(
+                            df_metas, ws_metas, row_sel_l["Responsavel"], -float(row_sel_l["Valor"])
+                        )
                     ws_lanc.delete_rows(int(idx_sel_l) + 2)
                     st.cache_data.clear()
                     st.success("Lançamento excluído com sucesso!")
@@ -1300,15 +1469,62 @@ elif st.session_state.pagina_atual == "Extrato":
                 else:
                     st.rerun()
 
-    if df_l_filt.empty:
+            # Exclusão em lote se for compra parcelada
+            desc_str_sel = str(row_sel_l["Descricao"]).strip()
+            match_parc = re.match(r"^(.*)\s+\((\d+)/(\d+)\)$", desc_str_sel)
+            if match_parc:
+                prefixo_parc = match_parc.group(1).strip()
+                num_parc_atual = int(match_parc.group(2))
+                total_parcs = int(match_parc.group(3))
+
+                indices_restantes = []
+                for idx_all, r_all in df_lanc.iterrows():
+                    m_all = re.match(r"^(.*)\s+\((\d+)/(\d+)\)$", str(r_all["Descricao"]).strip())
+                    if (
+                        m_all
+                        and m_all.group(1).strip() == prefixo_parc
+                        and int(m_all.group(3)) == total_parcs
+                        and int(m_all.group(2)) >= num_parc_atual
+                        and str(r_all["Responsavel"]).strip() == str(row_sel_l["Responsavel"]).strip()
+                    ):
+                        indices_restantes.append(int(idx_all))
+
+                if len(indices_restantes) > 1:
+                    aguardando_lote = (st.session_state.confirmar_id == f"del_lote_{idx_sel_l}")
+                    lbl_lote = (
+                        f"⚡ CONFIRMAR EXCLUSÃO DE {len(indices_restantes)} PARCELAS!"
+                        if aguardando_lote
+                        else f"🗑️ Excluir Todas as {len(indices_restantes)} Parcelas Restantes (2x)"
+                    )
+                    if st.button(lbl_lote, key=f"btn_del_lote_{idx_sel_l}"):
+                        if checar_duplo_clique(f"del_lote_{idx_sel_l}"):
+                            for idx_del in sorted(indices_restantes, reverse=True):
+                                r_del = df_lanc.loc[idx_del]
+                                if (
+                                    str(r_del["Tipo"]).strip() == "Despesa"
+                                    and str(r_del["Forma_Pagamento"]).strip() == "Cartão Crédito"
+                                    and str(r_del["Mes_Referencia"]).strip() == mes_atual
+                                ):
+                                    atualizar_fatura_cartao(
+                                        df_metas, ws_metas, r_del["Responsavel"], -float(r_del["Valor"])
+                                    )
+                                ws_lanc.delete_rows(idx_del + 2)
+                            st.cache_data.clear()
+                            st.success("Todas as parcelas restantes foram excluídas!")
+                            time.sleep(0.5)
+                            st.rerun()
+                        else:
+                            st.rerun()
+
+    if df_l_exibir.empty:
         st.markdown('<div class="white-card">Nenhum lançamento encontrado para este filtro.</div>', unsafe_allow_html=True)
     else:
-        gastos_cat = df_l_filt[df_l_filt["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum()
+        gastos_cat = df_l_exibir[df_l_exibir["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum()
         if not gastos_cat.empty:
             st.markdown('<div class="white-card"><strong>Distribuição de Saídas por Categoria</strong></div>', unsafe_allow_html=True)
             st.bar_chart(gastos_cat, color=tema["primaria"])
 
-        for _, r_l in df_l_filt.sort_values(by="Data", ascending=False).iterrows():
+        for _, r_l in df_l_exibir.sort_values(by="Data", ascending=False).iterrows():
             eh_rec = str(r_l["Tipo"]).strip() == "Receita"
             cor_v = "#10B981" if eh_rec else tema["primaria"]
             sinal = "+" if eh_rec else "-"
@@ -1326,11 +1542,37 @@ elif st.session_state.pagina_atual == "Extrato":
             st.markdown(html_item, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 5: ORÇAMENTOS POR CATEGORIA, CARTÕES & METAS
+# PÁGINA 5: ORÇAMENTOS POR CATEGORIA, CARTÕES, METAS & PARCELAS FUTURAS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Metas":
     st.markdown('<div class="section-kicker">PLANEJAMENTO</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Orçamentos, Cartões & Metas</div>', unsafe_allow_html=True)
+
+    # --- RESUMO DE COMPROMETIMENTO FUTURO COM PARCELAS ---
+    if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns:
+        df_futuro = df_lanc[
+            (df_lanc["Mes_Referencia"].astype(str).str.strip() > mes_atual)
+            & (df_lanc["Tipo"].astype(str).str.strip() == "Despesa")
+        ].copy()
+        if filtro_resp != "Todos" and not df_futuro.empty:
+            df_futuro = df_futuro[df_futuro["Responsavel"].astype(str).str.strip() == filtro_resp]
+        total_futuro = float(df_futuro["Valor"].sum()) if not df_futuro.empty else 0.0
+        qtd_meses_fut = df_futuro["Mes_Referencia"].nunique() if not df_futuro.empty else 0
+
+        if total_futuro > 0:
+            html_futuro = (
+                '<div class="white-card card-accent-amber" style="padding:14px 18px;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                '<div>'
+                '<div style="font-size:11px; font-weight:700; color:#B45309; letter-spacing:0.6px;">COMPROMETIMENTO FUTURO (PARCELAS)</div>'
+                f'<div style="font-size:19px; font-weight:800; color:#1F1B24; margin-top:2px;">R$ {total_futuro:,.2f}</div>'
+                f'<div style="font-size:12px; color:#7A6E7D;">Distribuído nos próximos {qtd_meses_fut} meses</div>'
+                '</div>'
+                '<div style="font-size:28px;">📅</div>'
+                '</div>'
+                '</div>'
+            )
+            st.markdown(html_futuro, unsafe_allow_html=True)
 
     with st.expander("⚙️ Ajustar Limite de Orçamento por Categoria"):
         if not df_orc.empty:
@@ -1394,8 +1636,12 @@ elif st.session_state.pagina_atual == "Metas":
             limite = float(row["Limite_ou_Meta"])
             atual = float(row["Valor_Atual"])
             pct = min(atual / limite, 1.0) if limite > 0 else 0.0
+            tipo_item = str(row["Tipo"]).strip()
+            obs_item = str(row.get("Observacao", "")).strip()
+            obs_html = f'<div style="font-size:11px; color:#7A6E7D; margin-top:2px;">{obs_item}</div>' if obs_item else ""
+
             html_meta = (
-                '<div class="white-card">'
+                '<div class="white-card" style="margin-bottom:8px;">'
                 '<div style="display:flex; justify-content:space-between; align-items:center;">'
                 f'<strong style="font-size:16px;">{row["Item"]}</strong>'
                 f'<span class="tag-theme">{row["Responsavel"]}</span>'
@@ -1403,10 +1649,50 @@ elif st.session_state.pagina_atual == "Metas":
                 '<div style="font-size:14px; margin-top:6px;">'
                 f'<strong style="color:{tema["primaria"]};">R$ {atual:,.2f}</strong> de R$ {limite:,.2f} ({pct*100:.0f}%)'
                 '</div>'
+                f'{obs_html}'
                 '</div>'
             )
             st.markdown(html_meta, unsafe_allow_html=True)
             st.progress(pct)
+
+            # Botão de aporte rápido para Metas de Reserva
+            if tipo_item == "Meta de Reserva":
+                aguardando_ap = (st.session_state.confirmar_id == f"aporte_{idx_m}")
+                lbl_ap = (
+                    "⚡ Confirmar Aporte de R$ 200,00!"
+                    if aguardando_ap
+                    else "💰 + R$ 200 na Reserva (2x)"
+                )
+                if st.button(lbl_ap, key=f"btn_ap_{idx_m}"):
+                    if checar_duplo_clique(f"aporte_{idx_m}"):
+                        novo_atual_m = round(atual + 200.0, 2)
+                        ws_metas.update_cell(int(idx_m) + 2, 4, novo_atual_m)
+                        novo_id = (
+                            int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1)
+                            if not df_lanc.empty
+                            else 1
+                        )
+                        ws_lanc.append_row(
+                            [
+                                novo_id,
+                                hoje.strftime("%Y-%m-%d"),
+                                mes_atual,
+                                "Despesa",
+                                "Outros",
+                                f"Aporte Reserva: {row['Item']}",
+                                200.0,
+                                usuario_atual,
+                                "Pix",
+                                "Realizado"
+                            ],
+                            value_input_option="USER_ENTERED"
+                        )
+                        st.cache_data.clear()
+                        st.success(f"Aporte de R$ 200,00 registrado em {row['Item']}!")
+                        time.sleep(0.5)
+                        st.rerun()
+                    else:
+                        st.rerun()
 
     st.write("")
     if st.button("🔒 Sair do Portal", key="btn_logout_metas"):
