@@ -55,6 +55,14 @@ def obter_logo_data_uri():
 
 logo_uri = obter_logo_data_uri()
 
+# --- FUNÇÃO AUXILIAR PARA AVANÇAR MESES NAS PARCELAS ---
+def avancar_mes_data(data_base, meses_add):
+    ano = data_base.year + (data_base.month - 1 + meses_add) // 12
+    mes = (data_base.month - 1 + meses_add) % 12 + 1
+    ultimo_dia = calendar.monthrange(ano, mes)[1]
+    dia = min(data_base.day, ultimo_dia)
+    return data_base.replace(year=ano, month=mes, day=dia)
+
 # --- DEFINIÇÃO DA PALETA DE CORES POR USUÁRIO ---
 if "usuario_logado" not in st.session_state:
     st.session_state.usuario_logado = None
@@ -1093,7 +1101,7 @@ elif st.session_state.pagina_atual == "Contas":
                         st.rerun()
 
 # ==============================================================================
-# PÁGINA 3: LANÇAR NOVO GASTO OU RECEITA
+# PÁGINA 3: LANÇAR NOVO GASTO OU RECEITA (COM PARCELAMENTO)
 # ==============================================================================
 elif st.session_state.pagina_atual == "Lançar":
     st.markdown('<div class="section-kicker">REGISTRO RÁPIDO</div>', unsafe_allow_html=True)
@@ -1104,7 +1112,7 @@ elif st.session_state.pagina_atual == "Lançar":
         f_tipo = st.radio("Tipo de Movimentação", ["Despesa", "Receita"], horizontal=True)
         f_desc = st.text_input("O que foi?", placeholder="Ex: Mercado, Jantar, Uber, Salário...")
         c1, c2 = st.columns(2)
-        f_valor = c1.number_input("Valor (R$)", min_value=0.01, step=10.0, format="%.2f")
+        f_valor = c1.number_input("Valor Total (R$)", min_value=0.01, step=10.0, format="%.2f")
         f_cat = c2.selectbox(
             "Categoria",
             [
@@ -1117,35 +1125,59 @@ elif st.session_state.pagina_atual == "Lançar":
         idx_resp_padrao = opcoes_resp.index(usuario_atual) if usuario_atual in opcoes_resp else 0
         f_resp = c3.selectbox("Quem fez o gasto?", opcoes_resp, index=idx_resp_padrao)
         f_pag = c4.selectbox("Forma de Pagamento", ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"])
-        f_data = st.date_input("Data", value=hoje)
+
+        c5, c6 = st.columns(2)
+        f_data = c5.date_input("Data (1ª parcela)", value=hoje)
+        f_parcelas = c6.number_input("Parcelas (1 = à vista)", min_value=1, max_value=36, value=1, step=1)
 
         if st.form_submit_button("💛 Salvar Lançamento", type="primary"):
             if f_desc.strip():
-                novo_id = (
+                base_id = (
                     int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1)
                     if not df_lanc.empty
                     else 1
                 )
-                mes_lanc = f_data.strftime("%Y-%m")
-                ws_lanc.append_row(
-                    [
-                        novo_id,
-                        f_data.strftime("%Y-%m-%d"),
-                        mes_lanc,
+                qtd_p = int(f_parcelas)
+                valor_total = round(float(f_valor), 2)
+                valor_parc = round(valor_total / qtd_p, 2)
+                novas_linhas = []
+
+                for p in range(qtd_p):
+                    data_p = avancar_mes_data(f_data, p)
+                    mes_p = data_p.strftime("%Y-%m")
+                    desc_p = (
+                        f"{f_desc.strip()} ({p + 1}/{qtd_p})"
+                        if qtd_p > 1
+                        else f_desc.strip()
+                    )
+                    if p == qtd_p - 1 and qtd_p > 1:
+                        val_p = round(valor_total - valor_parc * (qtd_p - 1), 2)
+                    else:
+                        val_p = valor_parc
+
+                    novas_linhas.append([
+                        base_id + p,
+                        data_p.strftime("%Y-%m-%d"),
+                        mes_p,
                         f_tipo,
                         f_cat,
-                        f_desc.strip(),
-                        round(float(f_valor), 2),
+                        desc_p,
+                        val_p,
                         f_resp,
                         f_pag,
                         "Realizado"
-                    ],
-                    value_input_option="USER_ENTERED"
-                )
+                    ])
+
+                ws_lanc.append_rows(novas_linhas, value_input_option="USER_ENTERED")
                 st.cache_data.clear()
                 st.session_state.mes_num_sel = f_data.strftime("%m")
                 st.session_state.ano_sel = f_data.strftime("%Y")
-                st.success("Lançamento salvo com sucesso!")
+                msg_ok = (
+                    f"Lançamento salvo em {qtd_p} parcelas com sucesso!"
+                    if qtd_p > 1
+                    else "Lançamento salvo com sucesso!"
+                )
+                st.success(msg_ok)
                 time.sleep(0.6)
                 st.session_state.pagina_atual = "Início"
                 st.rerun()
@@ -1154,7 +1186,7 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 4: EXTRATO DETALHADO & GRÁFICOS
+# PÁGINA 4: EXTRATO DETALHADO, EDIÇÃO/EXCLUSÃO & GRÁFICOS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Extrato":
     st.markdown('<div class="section-kicker">HISTÓRICO COMPLETO</div>', unsafe_allow_html=True)
@@ -1171,6 +1203,102 @@ elif st.session_state.pagina_atual == "Extrato":
         '</div>'
     )
     st.markdown(html_resumo, unsafe_allow_html=True)
+
+    # --- PAINEL DE EDIÇÃO E EXCLUSÃO DE LANÇAMENTOS ---
+    if not df_l_filt.empty:
+        with st.expander("✏️ Editar ou Excluir Lançamento"):
+            df_l_ord_edit = df_l_filt.sort_values(by="Data", ascending=False)
+            opcoes_l = {}
+            for idx_l, r_l in df_l_ord_edit.iterrows():
+                sinal_l = "+" if str(r_l["Tipo"]).strip() == "Receita" else "-"
+                rotulo_l = (
+                    f"{r_l['Data']} | {r_l['Descricao']} "
+                    f"({sinal_l} R$ {float(r_l['Valor']):,.2f}) [ID {r_l['ID']}]"
+                )
+                opcoes_l[rotulo_l] = idx_l
+
+            sel_l = st.selectbox("Selecione o lançamento", list(opcoes_l.keys()))
+            idx_sel_l = opcoes_l[sel_l]
+            row_sel_l = df_lanc.loc[idx_sel_l]
+
+            with st.form("form_editar_lancamento"):
+                ed_l_desc = st.text_input("Descrição", value=str(row_sel_l["Descricao"]))
+                ce1, ce2 = st.columns(2)
+                ed_l_val = ce1.number_input(
+                    "Valor (R$)",
+                    min_value=0.01,
+                    value=max(float(row_sel_l["Valor"]), 0.01),
+                    step=10.0,
+                    format="%.2f"
+                )
+                cats_l = [
+                    "Alimentação", "Restaurante/Lazer", "Moradia", "Transporte",
+                    "Saúde", "Assinaturas", "Salário/Renda", "Outros"
+                ]
+                cat_atual_l = str(row_sel_l["Categoria"]).strip()
+                if cat_atual_l not in cats_l:
+                    cats_l.append(cat_atual_l)
+                ed_l_cat = ce2.selectbox("Categoria", cats_l, index=cats_l.index(cat_atual_l))
+
+                ce3, ce4 = st.columns(2)
+                resps_l = ["Nathalia", "Roberto", "Ambos"]
+                resp_atual_l = str(row_sel_l["Responsavel"]).strip()
+                if resp_atual_l not in resps_l:
+                    resps_l.append(resp_atual_l)
+                ed_l_resp = ce3.selectbox("Responsável", resps_l, index=resps_l.index(resp_atual_l))
+
+                pags_l = ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"]
+                pag_atual_l = str(row_sel_l["Forma_Pagamento"]).strip()
+                if pag_atual_l not in pags_l:
+                    pags_l.append(pag_atual_l)
+                ed_l_pag = ce4.selectbox("Pagamento", pags_l, index=pags_l.index(pag_atual_l))
+
+                try:
+                    dt_padrao_l = datetime.strptime(str(row_sel_l["Data"]).strip()[:10], "%Y-%m-%d").date()
+                except Exception:
+                    dt_padrao_l = hoje.date()
+                ed_l_data = st.date_input("Data", value=dt_padrao_l)
+
+                btn_salvar_l = st.form_submit_button("💾 Salvar Alterações", type="primary")
+                if btn_salvar_l:
+                    if ed_l_desc.strip():
+                        linha_plan = int(idx_sel_l) + 2
+                        ws_lanc.update(
+                            f"B{linha_plan}:I{linha_plan}",
+                            [[
+                                ed_l_data.strftime("%Y-%m-%d"),
+                                ed_l_data.strftime("%Y-%m"),
+                                str(row_sel_l["Tipo"]).strip(),
+                                ed_l_cat,
+                                ed_l_desc.strip(),
+                                round(float(ed_l_val), 2),
+                                ed_l_resp,
+                                ed_l_pag
+                            ]],
+                            value_input_option="USER_ENTERED"
+                        )
+                        st.cache_data.clear()
+                        st.success("Lançamento atualizado!")
+                        time.sleep(0.5)
+                        st.rerun()
+                    else:
+                        st.warning("A descrição não pode ficar vazia.")
+
+            aguardando_del = (st.session_state.confirmar_id == f"del_lanc_{idx_sel_l}")
+            lbl_del = (
+                "⚡ Clique novamente para CONFIRMAR EXCLUSÃO!"
+                if aguardando_del
+                else "🗑️ Excluir Lançamento (2x)"
+            )
+            if st.button(lbl_del, key=f"btn_del_lanc_{idx_sel_l}"):
+                if checar_duplo_clique(f"del_lanc_{idx_sel_l}"):
+                    ws_lanc.delete_rows(int(idx_sel_l) + 2)
+                    st.cache_data.clear()
+                    st.success("Lançamento excluído com sucesso!")
+                    time.sleep(0.5)
+                    st.rerun()
+                else:
+                    st.rerun()
 
     if df_l_filt.empty:
         st.markdown('<div class="white-card">Nenhum lançamento encontrado para este filtro.</div>', unsafe_allow_html=True)
