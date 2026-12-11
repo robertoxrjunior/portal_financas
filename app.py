@@ -19,26 +19,23 @@ st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
-    /* Fundo claro suave estilo app */
     .stApp {
         background: linear-gradient(180deg, #F8F4F7 0%, #F1EBF0 100%);
         color: #1F1B24;
         font-family: 'Inter', sans-serif;
     }
 
-    /* Esconde barra lateral e menu padrão do Streamlit */
     [data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {
         display: none !important;
     }
 
-    /* Espaço extra embaixo para a barra de navegação fixa não cobrir conteúdo */
     .block-container {
-        padding-top: 1.5rem !important;
+        padding-top: 1.4rem !important;
         padding-bottom: 6.5rem !important;
         max-width: 920px !important;
     }
 
-    /* Cabeçalho estilo referência */
+    /* Cabeçalho */
     .top-date {
         font-size: 11px;
         font-weight: 700;
@@ -49,7 +46,7 @@ st.markdown("""
     }
     .top-greeting {
         font-family: 'Playfair Display', serif;
-        font-size: 32px;
+        font-size: 30px;
         font-weight: 700;
         color: #1F1B24;
         line-height: 1.15;
@@ -61,7 +58,7 @@ st.markdown("""
         letter-spacing: 1px;
         text-transform: uppercase;
         color: #C2185B;
-        margin-top: 8px;
+        margin-top: 10px;
         margin-bottom: 2px;
     }
     .section-title {
@@ -71,7 +68,7 @@ st.markdown("""
         margin-bottom: 12px;
     }
 
-    /* Cards brancos arredondados com sombra suave */
+    /* Cards brancos */
     .white-card {
         background-color: #FFFFFF;
         border-radius: 22px;
@@ -80,18 +77,11 @@ st.markdown("""
         border: 1px solid rgba(233, 30, 99, 0.08);
         margin-bottom: 14px;
     }
-    .card-accent-pink {
-        border-left: 5px solid #E91E63;
-    }
-    .card-accent-green {
-        border-left: 5px solid #10B981;
-        opacity: 0.85;
-    }
-    .card-accent-amber {
-        border-left: 5px solid #F59E0B;
-    }
+    .card-accent-pink { border-left: 5px solid #E91E63; }
+    .card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
+    .card-accent-amber { border-left: 5px solid #F59E0B; }
 
-    /* Card Destaque Orçamento Livre */
+    /* Hero Orçamento Livre */
     .hero-budget {
         background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%);
         color: #FFFFFF;
@@ -108,38 +98,36 @@ st.markdown("""
         opacity: 0.9;
     }
     .hero-value {
-        font-size: 34px;
+        font-size: 32px;
         font-weight: 700;
         margin: 4px 0 8px 0;
     }
-    .hero-sub {
-        font-size: 13px;
-        opacity: 0.92;
-    }
+    .hero-sub { font-size: 13px; opacity: 0.92; }
 
     /* Mini KPIs */
     .kpi-box {
         background-color: #FFFFFF;
         border-radius: 18px;
-        padding: 14px 12px;
+        padding: 12px 8px;
         text-align: center;
         box-shadow: 0 4px 14px rgba(31, 27, 36, 0.04);
         border: 1px solid rgba(233, 30, 99, 0.08);
+        margin-bottom: 8px;
     }
     .kpi-lbl {
-        font-size: 11px;
-        font-weight: 600;
+        font-size: 10px;
+        font-weight: 700;
         color: #7A6E7D;
         text-transform: uppercase;
     }
     .kpi-num {
-        font-size: 18px;
+        font-size: 16px;
         font-weight: 700;
         margin-top: 4px;
         color: #1F1B24;
     }
 
-    /* Tag de Responsável em Rosa */
+    /* Tag Rosa */
     .tag-pink {
         display: inline-block;
         padding: 3px 10px;
@@ -150,12 +138,11 @@ st.markdown("""
         color: #C2185B;
     }
 
-    /* Barra de progresso rosa */
     .stProgress > div > div > div > div {
         background-color: #E91E63 !important;
     }
 
-    /* Botões estilizados */
+    /* Botões gerais */
     div.stButton > button {
         width: 100%;
         border-radius: 14px;
@@ -163,50 +150,100 @@ st.markdown("""
         border: 1px solid #F8BBD0;
         background-color: #FFFFFF;
         color: #C2185B;
-        transition: all 0.2s ease;
     }
     div.stButton > button:hover {
         background-color: #FCE4EC;
         border-color: #E91E63;
-        color: #880E4F;
     }
     div.stButton > button[kind="primary"] {
         background-color: #E91E63 !important;
         color: #FFFFFF !important;
         border: none !important;
     }
-    div.stButton > button[kind="primary"]:hover {
-        background-color: #C2185B !important;
-    }
 
-    /* Barra de Navegação Inferior Fixa (estilo App Mobile) */
+    /* --- CORREÇÃO DA BARRA INFERIOR NO CELULAR (NÃO EMPILHA E NÃO DEFORMA) --- */
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
-        position: fixed;
-        bottom: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 94%;
-        max-width: 680px;
-        background: rgba(255, 255, 255, 0.94);
+        position: fixed !important;
+        bottom: 12px !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        width: 95% !important;
+        max-width: 560px !important;
+        background: rgba(255, 255, 255, 0.96) !important;
         backdrop-filter: blur(12px);
-        border-radius: 999px;
-        padding: 8px 12px;
-        box-shadow: 0 10px 30px rgba(31, 27, 36, 0.16);
-        border: 1px solid rgba(233, 30, 99, 0.15);
-        z-index: 9999;
-        gap: 6px !important;
+        border-radius: 999px !important;
+        padding: 6px 8px !important;
+        box-shadow: 0 10px 28px rgba(31, 27, 36, 0.18) !important;
+        border: 1px solid rgba(233, 30, 99, 0.18) !important;
+        z-index: 9999 !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 4px !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div[data-testid="column"] {
+        flex: 1 1 0% !important;
+        min-width: 0 !important;
+        width: 20% !important;
     }
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
         border-radius: 999px !important;
-        padding: 6px 4px !important;
-        font-size: 12px !important;
+        padding: 6px 2px !important;
+        min-height: 38px !important;
+        font-size: 11px !important;
+        line-height: 1.15 !important;
+        white-space: pre-line !important;
         border: none !important;
         box-shadow: none !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {
+        font-size: 11px !important;
+        line-height: 1.15 !important;
+        margin: 0 !important;
     }
 </style>
 """, unsafe_allow_html=True)
 
-# --- CONEXÃO GOOGLE SHEETS ---
+# ==============================================================================
+# TELA DE LOGIN (USUÁRIO E SENHA)
+# ==============================================================================
+if "usuario_logado" not in st.session_state:
+    st.session_state.usuario_logado = None
+
+if st.session_state.usuario_logado is None:
+    st.write("")
+    st.write("")
+    _, col_login, _ = st.columns([1, 2, 1])
+    with col_login:
+        st.markdown("""
+        <div class="white-card" style="text-align:center; padding: 28px 24px;">
+            <div style="font-size: 40px; margin-bottom: 6px;">🌸</div>
+            <div style="font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 700; color: #1F1B24;">Portal Finanças</div>
+            <div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito • Conta Conjunta</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        with st.form("form_login"):
+            usuarios_validos = dict(st.secrets.get("usuarios", {"Roberto": "1234", "Nathalia": "1234"}))
+            user_input = st.selectbox("Quem está acessando?", list(usuarios_validos.keys()))
+            senha_input = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+            entrar = st.form_submit_button("Entrar no Portal", type="primary")
+
+            if entrar:
+                if str(usuarios_validos.get(user_input)) == str(senha_input):
+                    st.session_state.usuario_logado = user_input
+                    st.rerun()
+                else:
+                    st.error("Senha incorreta. Tente novamente.")
+    st.stop()
+
+# ==============================================================================
+# DAQUI PARA BAIXO: PORTAL LOGADO
+# ==============================================================================
+usuario_atual = st.session_state.usuario_logado
+
 @st.cache_resource
 def conectar_planilha():
     scopes = [
@@ -224,7 +261,6 @@ ws_contas = sheet.worksheet("Contas_Fixas")
 ws_metas = sheet.worksheet("Metas_Cartoes")
 ws_orc = sheet.worksheet("Orcamentos")
 
-# --- CONVERSOR NUMÉRICO SEGURO ---
 def limpar_valor(val):
     if isinstance(val, (int, float)):
         return float(val)
@@ -240,7 +276,6 @@ def limpar_valor(val):
     except ValueError:
         return 0.0
 
-# --- CONTROLE DE NAVEGAÇÃO INFERIOR E DUPLO CLIQUE ---
 if "pagina_atual" not in st.session_state:
     st.session_state.pagina_atual = "Início"
 if "confirmar_id" not in st.session_state:
@@ -257,7 +292,6 @@ def checar_duplo_clique(item_id):
     st.session_state.confirmar_ts = agora
     return False
 
-# --- CARREGAR DADOS & RESET MENSAL ---
 hoje = datetime.now()
 mes_atual = hoje.strftime("%Y-%m")
 
@@ -282,7 +316,6 @@ if not df_metas.empty:
 if not df_orc.empty and "Orcamento_Mensal" in df_orc.columns:
     df_orc["Orcamento_Mensal"] = df_orc["Orcamento_Mensal"].apply(limpar_valor)
 
-# Reset mensal automático das contas fixas
 if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     precisa_reset = False
     for idx, row in df_contas.iterrows():
@@ -293,9 +326,15 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     if precisa_reset:
         st.rerun()
 
-# --- CABEÇALHO ESTILO APP + FILTROS COMPACTOS ---
-st.markdown(f'<div class="top-date">{data_extenso}</div>', unsafe_allow_html=True)
-st.markdown('<div class="top-greeting">Bom dia, Roberto</div>', unsafe_allow_html=True)
+# --- CABEÇALHO PERSONALIZADO + BOTÃO SAIR ---
+col_top1, col_top2 = st.columns([4, 1])
+with col_top1:
+    st.markdown(f'<div class="top-date">{data_extenso}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="top-greeting">Olá, {usuario_atual}</div>', unsafe_allow_html=True)
+with col_top2:
+    if st.button("🔒 Sair", key="btn_logout"):
+        st.session_state.usuario_logado = None
+        st.rerun()
 
 f1, f2 = st.columns(2)
 with f1:
@@ -304,7 +343,6 @@ with f1:
 with f2:
     filtro_resp = st.selectbox("Pessoa", ["Todos", "Roberto", "Nathalia", "Ambos"], label_visibility="collapsed")
 
-# --- CÁLCULOS CONSOLIDADOS ---
 df_l_filt = df_lanc[df_lanc["Mes_Referencia"].astype(str) == filtro_mes].copy() if not df_lanc.empty else pd.DataFrame()
 if not df_l_filt.empty and filtro_resp != "Todos":
     df_l_filt = df_l_filt[df_l_filt["Responsavel"] == filtro_resp]
@@ -328,7 +366,7 @@ liberado_gastar = orcamento_total - despesas
 pct_orc_usado = min(despesas / orcamento_total, 1.0) if orcamento_total > 0 else 0.0
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (DASHBOARD DE ORÇAMENTO LIVRE & RESUMO DAS CONTAS)
+# PÁGINA 1: INÍCIO
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     st.markdown('<div class="section-kicker">ORÇAMENTO DO MÊS</div>', unsafe_allow_html=True)
@@ -344,7 +382,6 @@ if st.session_state.pagina_atual == "Início":
     """, unsafe_allow_html=True)
     st.progress(pct_orc_usado)
 
-    # 3 Mini KPIs limpos
     k1, k2, k3 = st.columns(3)
     k1.markdown(f'<div class="kpi-box"><div class="kpi-lbl">Entradas</div><div class="kpi-num" style="color:#10B981;">R$ {receitas:,.2f}</div></div>', unsafe_allow_html=True)
     k2.markdown(f'<div class="kpi-box"><div class="kpi-lbl">Saídas</div><div class="kpi-num" style="color:#E91E63;">R$ {despesas:,.2f}</div></div>', unsafe_allow_html=True)
@@ -400,7 +437,7 @@ if st.session_state.pagina_atual == "Início":
             """, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 2: CONTAS FIXAS (CARDS ESTILO PORTAL FUNDOS COM DUPLO CLIQUE)
+# PÁGINA 2: CONTAS FIXAS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Contas":
     st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
@@ -495,7 +532,9 @@ elif st.session_state.pagina_atual == "Lançar":
         f_valor = c1.number_input("Valor (R$)", min_value=0.01, step=10.0, format="%.2f")
         f_cat = c2.selectbox("Categoria", ["Alimentação", "Restaurante/Lazer", "Moradia", "Transporte", "Saúde", "Assinaturas", "Salário/Renda", "Outros"])
         c3, c4 = st.columns(2)
-        f_resp = c3.selectbox("Quem fez o gasto?", ["Roberto", "Nathalia", "Ambos"])
+        opcoes_resp = ["Roberto", "Nathalia", "Ambos"]
+        idx_resp_padrao = opcoes_resp.index(usuario_atual) if usuario_atual in opcoes_resp else 0
+        f_resp = c3.selectbox("Quem fez o gasto?", opcoes_resp, index=idx_resp_padrao)
         f_pag = c4.selectbox("Forma de Pagamento", ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"])
         f_data = st.date_input("Data", value=hoje)
 
@@ -593,15 +632,15 @@ elif st.session_state.pagina_atual == "Metas":
             st.progress(pct)
 
 # ==============================================================================
-# BARRA DE NAVEGAÇÃO INFERIOR FIXA (ESTILO APP MOBILE)
+# BARRA DE NAVEGAÇÃO INFERIOR FIXA (RESPONSIVA PARA CELULAR)
 # ==============================================================================
 nav_cols = st.columns(5)
 abas_nav = [
-    ("Início", "🏠 Início"),
-    ("Contas", "📌 Contas"),
-    ("Lançar", "➕ Lançar"),
-    ("Extrato", "📊 Extrato"),
-    ("Metas", "🎯 Metas")
+    ("Início", "🏠\nInício"),
+    ("Contas", "📌\nContas"),
+    ("Lançar", "➕\nLançar"),
+    ("Extrato", "📊\nExtrato"),
+    ("Metas", "🎯\nMetas")
 ]
 
 with nav_cols[0]:
