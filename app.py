@@ -24,7 +24,6 @@ SOL_ENROLADOS_SVG = """
       <stop offset="100%" stop-color="#AD1457"/>
     </linearGradient>
   </defs>
-  <!-- Raios principais (8 pontas) -->
   <path d="M50 4 L55 24 L50 28 L45 24 Z" fill="url(#sunGrad)"/>
   <path d="M50 96 L55 76 L50 72 L45 76 Z" fill="url(#sunGrad)"/>
   <path d="M4 50 L24 45 L28 50 L24 55 Z" fill="url(#sunGrad)"/>
@@ -33,7 +32,6 @@ SOL_ENROLADOS_SVG = """
   <path d="M82.5 82.5 L66 71 L67 66 L72 66 Z" fill="url(#sunGrad)"/>
   <path d="M82.5 17.5 L71 34 L66 33 L66 28 Z" fill="url(#sunGrad)"/>
   <path d="M17.5 82.5 L29 66 L34 67 L34 72 Z" fill="url(#sunGrad)"/>
-  <!-- Raios secundários ondulados -->
   <path d="M33 9 L39 26 L35 28 Z" fill="#F59E0B"/>
   <path d="M67 9 L61 26 L65 28 Z" fill="#F59E0B"/>
   <path d="M33 91 L39 74 L35 72 Z" fill="#F59E0B"/>
@@ -42,14 +40,13 @@ SOL_ENROLADOS_SVG = """
   <path d="M9 67 L26 61 L28 65 Z" fill="#F59E0B"/>
   <path d="M91 33 L74 39 L72 35 Z" fill="#F59E0B"/>
   <path d="M91 67 L74 61 L72 65 Z" fill="#F59E0B"/>
-  <!-- Núcleo solar -->
   <circle cx="50" cy="50" r="19" fill="url(#sunGrad)"/>
   <circle cx="50" cy="50" r="13" fill="#FFF8E7" fill-opacity="0.25"/>
   <circle cx="50" cy="50" r="9" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.85"/>
 </svg>
 """
 
-# --- ESTILO CLARO (CLEAN MOBILE APP) + ROSA VIBRANTE ---
+# --- ESTILO CLARO + ROSA + ÁGUA EM MOVIMENTO ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
@@ -70,7 +67,6 @@ st.markdown("""
         max-width: 780px !important;
     }
 
-    /* Cabeçalho */
     .top-date {
         font-size: 11px;
         font-weight: 700;
@@ -102,7 +98,6 @@ st.markdown("""
         margin-bottom: 12px;
     }
 
-    /* Cards brancos */
     .white-card {
         background-color: #FFFFFF;
         border-radius: 24px;
@@ -115,7 +110,6 @@ st.markdown("""
     .card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
     .card-accent-amber { border-left: 5px solid #F59E0B; }
 
-    /* Card Destaque "Disponível para Gastar" */
     .hero-budget {
         background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%);
         color: #FFFFFF;
@@ -142,15 +136,24 @@ st.markdown("""
         opacity: 0.9;
     }
 
-    /* Card estilo Tanque de Água Subindo (igual referência) */
+    /* --- ANIMAÇÃO DE ONDAS DA ÁGUA EM MOVIMENTO --- */
+    @keyframes waveMove1 {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-50%); }
+    }
+    @keyframes waveMove2 {
+        0% { transform: translateX(-50%); }
+        100% { transform: translateX(0); }
+    }
+
     .water-card {
         position: relative;
         background-color: #FFFFFF;
         border-radius: 26px;
-        height: 250px;
+        height: 260px;
         padding: 22px 24px;
         box-shadow: 0 10px 28px rgba(194, 24, 91, 0.08);
-        border: 1px solid rgba(233, 30, 99, 0.12);
+        border: 1px solid rgba(233, 30, 99, 0.14);
         overflow: hidden;
         display: flex;
         flex-direction: column;
@@ -159,7 +162,7 @@ st.markdown("""
     }
     .water-header {
         position: relative;
-        z-index: 2;
+        z-index: 4;
         display: flex;
         justify-content: space-between;
         align-items: baseline;
@@ -179,37 +182,47 @@ st.markdown("""
     }
     .water-footer {
         position: relative;
-        z-index: 2;
+        z-index: 4;
         text-align: center;
         font-size: 13px;
         font-weight: 600;
         color: #4A3B47;
-        background: rgba(255, 255, 255, 0.72);
-        backdrop-filter: blur(4px);
-        padding: 6px 14px;
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(6px);
+        padding: 7px 16px;
         border-radius: 999px;
         align-self: center;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
     }
     .water-fill {
         position: absolute;
         bottom: 0;
         left: 0;
         width: 100%;
-        background: linear-gradient(180deg, rgba(244, 143, 177, 0.55) 0%, rgba(233, 30, 99, 0.78) 100%);
-        transition: height 0.8s ease-in-out;
+        background: linear-gradient(180deg, rgba(244, 143, 177, 0.72) 0%, rgba(233, 30, 99, 0.88) 100%);
+        transition: height 1s ease-in-out;
         z-index: 1;
     }
-    .water-wave {
+    .wave-svg-back {
         position: absolute;
-        top: -14px;
+        top: -22px;
+        left: 0;
+        width: 200%;
+        height: 24px;
+        animation: waveMove2 7s linear infinite;
+        opacity: 0.45;
+        z-index: 1;
+    }
+    .wave-svg-front {
+        position: absolute;
+        top: -18px;
         left: 0;
         width: 200%;
         height: 20px;
-        background: radial-gradient(circle at 20px 14px, transparent 14px, rgba(244, 143, 177, 0.55) 15px);
-        background-size: 40px 20px;
+        animation: waveMove1 4.5s linear infinite;
+        z-index: 2;
     }
 
-    /* Tag Rosa */
     .tag-pink {
         display: inline-block;
         padding: 3px 10px;
@@ -224,7 +237,6 @@ st.markdown("""
         background-color: #E91E63 !important;
     }
 
-    /* Botões gerais */
     div.stButton > button {
         width: 100%;
         border-radius: 14px;
@@ -243,7 +255,7 @@ st.markdown("""
         border: none !important;
     }
 
-    /* --- BARRA INFERIOR FIXA SOMENTE ÍCONES (NUNCA QUEBRA NO CELULAR) --- */
+    /* Barra inferior fixa somente ícones */
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
         position: fixed !important;
         bottom: 14px !important;
@@ -291,7 +303,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==============================================================================
-# TELA DE LOGIN (USUÁRIO E SENHA)
+# TELA DE LOGIN
 # ==============================================================================
 if "usuario_logado" not in st.session_state:
     st.session_state.usuario_logado = None
@@ -410,7 +422,7 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     if precisa_reset:
         st.rerun()
 
-# --- CABEÇALHO COM SOL DE ENROLADOS + SAIR ---
+# --- CABEÇALHO ---
 st.markdown(f"""
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
     <div>
@@ -423,8 +435,9 @@ st.markdown(f"""
 
 f1, f2, f3 = st.columns([2, 2, 1])
 with f1:
-    meses_disp = sorted(list(set(df_lanc["Mes_Referencia"].astype(str).tolist() + [mes_atual])), reverse=True) if not df_lanc.empty else [mes_atual]
-    filtro_mes = st.selectbox("Período", meses_disp, index=0, label_visibility="collapsed")
+    meses_disp = sorted(list(set(df_lanc["Mes_Referencia"].astype(str).str.strip().tolist() + [mes_atual])), reverse=True) if not df_lanc.empty else [mes_atual]
+    default_idx = meses_disp.index(st.session_state.get("mes_selecionado", mes_atual)) if st.session_state.get("mes_selecionado", mes_atual) in meses_disp else 0
+    filtro_mes = st.selectbox("Período", meses_disp, index=default_idx, label_visibility="collapsed")
 with f2:
     filtro_resp = st.selectbox("Pessoa", ["Todos", "Roberto", "Nathalia", "Ambos"], label_visibility="collapsed")
 with f3:
@@ -432,26 +445,29 @@ with f3:
         st.session_state.usuario_logado = None
         st.rerun()
 
-df_l_filt = df_lanc[df_lanc["Mes_Referencia"].astype(str) == filtro_mes].copy() if not df_lanc.empty else pd.DataFrame()
+df_l_filt = df_lanc[df_lanc["Mes_Referencia"].astype(str).str.strip() == filtro_mes].copy() if not df_lanc.empty else pd.DataFrame()
 if not df_l_filt.empty and filtro_resp != "Todos":
-    df_l_filt = df_l_filt[df_l_filt["Responsavel"] == filtro_resp]
+    df_l_filt = df_l_filt[df_l_filt["Responsavel"].astype(str).str.strip() == filtro_resp]
 
-despesas = float(df_l_filt[df_l_filt["Tipo"] == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
+despesas = float(df_l_filt[df_l_filt["Tipo"].astype(str).str.strip() == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
 
 df_c_filt = df_contas.copy()
 if not df_c_filt.empty and filtro_resp != "Todos":
-    df_c_filt = df_c_filt[df_c_filt["Responsavel"] == filtro_resp]
+    df_c_filt = df_c_filt[df_c_filt["Responsavel"].astype(str).str.strip() == filtro_resp]
 
 df_o_filt = df_orc.copy()
 if not df_o_filt.empty and filtro_resp != "Todos":
-    df_o_filt = df_o_filt[df_o_filt["Responsavel"].isin([filtro_resp, "Ambos"])]
+    df_o_filt = df_o_filt[df_o_filt["Responsavel"].astype(str).str.strip().isin([filtro_resp, "Ambos"])]
 
 orcamento_total = float(df_o_filt["Orcamento_Mensal"].sum()) if not df_o_filt.empty else 0.0
 liberado_gastar = orcamento_total - despesas
-pct_agua = min(max((despesas / orcamento_total) * 100, 0.0), 100.0) if orcamento_total > 0 else 0.0
+
+pct_real = (despesas / orcamento_total) * 100 if orcamento_total > 0 else 0.0
+# Garante altura mínima visível de 10% quando houver qualquer gasto > 0
+pct_visual = min(max(pct_real, 10.0), 100.0) if despesas > 0 else 0.0
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (CLEAN: QUANTO PODEMOS GASTAR + TANQUE DE ÁGUA SUBINDO)
+# PÁGINA 1: INÍCIO (CLEAN: QUANTO PODEMOS GASTAR + ÁGUA EM MOVIMENTO)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     st.write("")
@@ -463,18 +479,25 @@ if st.session_state.pagina_atual == "Início":
     </div>
     """, unsafe_allow_html=True)
 
-    # Dashboard estilo "Água Subindo" mostrando o consumo do orçamento
+    # SVG das ondas animadas no topo da água
+    onda_svg = """
+    <svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width:100%; height:100%; display:block;">
+        <path d="M0,40 C150,90 350,0 600,40 C850,80 1050,10 1200,40 L1200,120 L0,120 Z" fill="#F48FB1"></path>
+    </svg>
+    """
+
     st.markdown(f"""
     <div class="water-card">
         <div class="water-header">
             <span class="water-title">Consumo do Orçamento</span>
             <span class="water-numbers"><strong>R$ {despesas:,.2f}</strong> / R$ {orcamento_total:,.2f}</span>
         </div>
-        <div class="water-fill" style="height: {pct_agua:.1f}%;">
-            <div class="water-wave"></div>
+        <div class="water-fill" style="height: {pct_visual:.1f}%;">
+            <div class="wave-svg-back">{onda_svg}</div>
+            <div class="wave-svg-front">{onda_svg}</div>
         </div>
         <div class="water-footer">
-            {pct_agua:.0f}% do orçamento utilizado neste mês
+            {pct_real:.1f}% do orçamento utilizado neste mês
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -498,7 +521,7 @@ elif st.session_state.pagina_atual == "Contas":
                 if st.form_submit_button("Cadastrar Conta", type="primary"):
                     if nc_nome.strip():
                         novo_id = int(pd.to_numeric(df_contas["ID"], errors="coerce").max() + 1) if not df_contas.empty else 1
-                        ws_contas.append_row([novo_id, nc_nome.strip(), nc_cat, int(nc_dia), float(nc_val), nc_resp, "Pendente", mes_atual])
+                        ws_contas.append_row([novo_id, nc_nome.strip(), nc_cat, int(nc_dia), float(nc_val), nc_resp, "Pendente", mes_atual], value_input_option="USER_ENTERED")
                         st.rerun()
 
     with c_edit:
@@ -515,7 +538,7 @@ elif st.session_state.pagina_atual == "Contas":
                     b1, b2 = st.columns(2)
                     if b1.form_submit_button("Salvar", type="primary"):
                         linha = int(idx_s) + 2
-                        ws_contas.update(f"B{linha}:E{linha}", [[ed_nome.strip(), row_s["Categoria"], int(ed_dia), float(ed_val)]])
+                        ws_contas.update(f"B{linha}:E{linha}", [[ed_nome.strip(), row_s["Categoria"], int(ed_dia), float(ed_val)]], value_input_option="USER_ENTERED")
                         st.rerun()
                     if b2.form_submit_button("Excluir"):
                         ws_contas.delete_rows(int(idx_s) + 2)
@@ -555,7 +578,7 @@ elif st.session_state.pagina_atual == "Contas":
                         ws_contas.update_cell(linha, 8, mes_atual)
                         if novo_st == "Pago":
                             novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
-                            ws_lanc.append_row([novo_id, hoje.strftime("%Y-%m-%d"), mes_atual, "Despesa", row["Categoria"], f"Pgto: {row['Conta']}", float(row["Valor_Previsto"]), row["Responsavel"], "Conta Conjunta", "Realizado"])
+                            ws_lanc.append_row([novo_id, hoje.strftime("%Y-%m-%d"), mes_atual, "Despesa", row["Categoria"], f"Pgto: {row['Conta']}", float(row["Valor_Previsto"]), row["Responsavel"], "Conta Conjunta", "Realizado"], value_input_option="USER_ENTERED")
                         st.rerun()
                     else:
                         st.rerun()
@@ -584,9 +607,22 @@ elif st.session_state.pagina_atual == "Lançar":
         if st.form_submit_button("☀️ Salvar Lançamento", type="primary"):
             if f_desc.strip():
                 novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
-                ws_lanc.append_row([novo_id, f_data.strftime("%Y-%m-%d"), f_data.strftime("%Y-%m"), f_tipo, f_cat, f_desc.strip(), float(f_valor), f_resp, f_pag, "Realizado"])
+                mes_lanc = f_data.strftime("%Y-%m")
+                ws_lanc.append_row([
+                    novo_id,
+                    f_data.strftime("%Y-%m-%d"),
+                    mes_lanc,
+                    f_tipo,
+                    f_cat,
+                    f_desc.strip(),
+                    round(float(f_valor), 2),
+                    f_resp,
+                    f_pag,
+                    "Realizado"
+                ], value_input_option="USER_ENTERED")
+                st.session_state.mes_selecionado = mes_lanc
                 st.success("Lançamento salvo com sucesso!")
-                time.sleep(0.8)
+                time.sleep(0.6)
                 st.session_state.pagina_atual = "Início"
                 st.rerun()
             else:
@@ -661,7 +697,7 @@ elif st.session_state.pagina_atual == "Metas":
             nm_obs = st.text_input("Observação", placeholder="Ex: Fecha dia 15")
             if st.form_submit_button("Cadastrar", type="primary"):
                 if nm_item.strip():
-                    ws_metas.append_row([nm_item.strip(), nm_tipo, float(nm_lim), float(nm_atu), nm_resp, nm_obs.strip()])
+                    ws_metas.append_row([nm_item.strip(), nm_tipo, float(nm_lim), float(nm_atu), nm_resp, nm_obs.strip()], value_input_option="USER_ENTERED")
                     st.rerun()
 
     if not df_orc.empty:
@@ -705,7 +741,7 @@ elif st.session_state.pagina_atual == "Metas":
             st.progress(pct)
 
 # ==============================================================================
-# BARRA DE NAVEGAÇÃO INFERIOR FIXA (SOMENTE ÍCONES PARA CELULAR)
+# BARRA DE NAVEGAÇÃO INFERIOR FIXA (SOMENTE ÍCONES)
 # ==============================================================================
 nav_cols = st.columns(5)
 abas_nav = [
