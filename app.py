@@ -57,8 +57,17 @@ st.markdown(f"""
     font-family: 'Inter', sans-serif;
 }}
 
-[data-testid="stSidebar"], [data-testid="collapsedControl"], #MainMenu, footer, header {{
+[data-testid="stSidebar"],
+[data-testid="collapsedControl"],
+[data-testid="manage-app-button"],
+.stAppDeployButton,
+div[class*="viewerBadge"],
+#MainMenu,
+footer,
+header {{
     display: none !important;
+    visibility: hidden !important;
+}}
 }}
 
 .block-container {{
