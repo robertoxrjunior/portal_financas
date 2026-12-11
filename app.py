@@ -571,4 +571,511 @@ try:
     ws_orc = sheet.worksheet("Orcamentos")
     df_lanc, df_contas, df_metas, df_orc = carregar_todas_abas()
 except Exception:
-    st.warning("⚠️ O servidor do Google Sheets atingiu o limite temporário de consultas ou oscilou. Aguarde alguns segundos
+    st.warning("O servidor do Google Sheets atingiu o limite temporário de consultas ou oscilou. Aguarde alguns segundos e clique abaixo.")
+    if st.button("🔄 Tentar novamente", type="primary"):
+        st.cache_data.clear()
+        st.cache_resource.clear()
+        st.rerun()
+    st.stop()
+
+def limpar_valor(val):
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).replace("R$", "").strip()
+    if not s:
+        return 0.0
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return 0.0
+
+if "confirmar_id" not in st.session_state:
+    st.session_state.confirmar_id = None
+if "confirmar_ts" not in st.session_state:
+    st.session_state.confirmar_ts = 0.0
+
+def checar_duplo_clique(item_id):
+    agora = time.time()
+    if st.session_state.confirmar_id == item_id and (agora - st.session_state.confirmar_ts) <= 4.0:
+        st.session_state.confirmar_id = None
+        return True
+    st.session_state.confirmar_id = item_id
+    st.session_state.confirmar_ts = agora
+    return False
+
+hoje = datetime.now()
+mes_atual = hoje.strftime("%Y-%m")
+ano_atual_str = hoje.strftime("%Y")
+mes_num_atual_str = hoje.strftime("%m")
+
+dias_semana = ["SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO", "DOMINGO"]
+meses_pt = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"]
+data_extenso = f"{dias_semana[hoje.weekday()]}, {hoje.day} DE {meses_pt[hoje.month - 1]}"
+
+if not df_lanc.empty and "Valor" in df_lanc.columns:
+    df_lanc["Valor"] = df_lanc["Valor"].apply(limpar_valor)
+if not df_contas.empty and "Valor_Previsto" in df_contas.columns:
+    df_contas["Valor_Previsto"] = df_contas["Valor_Previsto"].apply(limpar_valor)
+if not df_metas.empty:
+    if "Limite_ou_Meta" in df_metas.columns:
+        df_metas["Limite_ou_Meta"] = df_metas["Limite_ou_Meta"].apply(limpar_valor)
+    if "Valor_Atual" in df_metas.columns:
+        df_metas["Valor_Atual"] = df_metas["Valor_Atual"].apply(limpar_valor)
+if not df_orc.empty and "Orcamento_Mensal" in df_orc.columns:
+    df_orc["Orcamento_Mensal"] = df_orc["Orcamento_Mensal"].apply(limpar_valor)
+
+if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
+    precisa_reset = False
+    for idx, row in df_contas.iterrows():
+        if str(row["Mes_Atualizado"]).strip() != mes_atual:
+            ws_contas.update_cell(idx + 2, 7, "Pendente")
+            ws_contas.update_cell(idx + 2, 8, mes_atual)
+            precisa_reset = True
+    if precisa_reset:
+        st.cache_data.clear()
+        st.rerun()
+
+# --- CABEÇALHO COM BOTÃO NATIVO NO MONOGRAMA ---
+h_col1, h_col2 = st.columns([5, 1])
+with h_col1:
+    st.markdown('<span id="header-row-marker"></span>', unsafe_allow_html=True)
+    st.markdown(f'<div><div class="top-date">{data_extenso}</div><div class="top-greeting">Olá, {usuario_atual}</div></div>', unsafe_allow_html=True)
+with h_col2:
+    if st.button("", key="btn_logo_home", help="Voltar para a Tela Inicial"):
+        st.session_state.pagina_atual = "Início"
+        st.rerun()
+
+# --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO ---
+f_dia_col, f_mes_col, f_ano_col, f_user_col = st.columns(4)
+
+with f_dia_col:
+    st.markdown('<span id="top-filters-marker"></span>', unsafe_allow_html=True)
+    opcoes_dias = ["Todos"] + [f"{d:02d}" for d in range(1, 32)]
+    filtro_dia = st.selectbox("Dia", opcoes_dias, index=0)
+
+with f_mes_col:
+    opcoes_meses = [f"{m:02d}" for m in range(1, 13)]
+    mes_padrao = st.session_state.get("mes_num_sel", mes_num_atual_str)
+    idx_mes = opcoes_meses.index(mes_padrao) if mes_padrao in opcoes_meses else 0
+    filtro_mes_num = st.selectbox("Mês", opcoes_meses, index=idx_mes)
+
+with f_ano_col:
+    anos_planilha = df_lanc["Mes_Referencia"].astype(str).str[:4].tolist() if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns else []
+    opcoes_anos = sorted(list(set([a for a in anos_planilha if a.isdigit()] + [ano_atual_str, str(hoje.year + 1)])))
+    ano_padrao = st.session_state.get("ano_sel", ano_atual_str)
+    idx_ano = opcoes_anos.index(ano_padrao) if ano_padrao in opcoes_anos else 0
+    filtro_ano = st.selectbox("Ano", opcoes_anos, index=idx_ano)
+
+with f_user_col:
+    filtro_resp = st.selectbox("Usuário", ["Todos", "Nathalia", "Roberto"], index=0)
+
+filtro_mes = f"{filtro_ano}-{filtro_mes_num}"
+
+# --- CÁLCULOS DO MÊS E DO DIA ---
+df_l_mes = df_lanc[df_lanc["Mes_Referencia"].astype(str).str.strip() == filtro_mes].copy() if not df_lanc.empty else pd.DataFrame()
+if not df_l_mes.empty and filtro_resp != "Todos":
+    df_l_mes = df_l_mes[df_l_mes["Responsavel"].astype(str).str.strip() == filtro_resp]
+
+despesas_mes = float(df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Despesa"]["Valor"].sum()) if not df_l_mes.empty else 0.0
+
+dia_ref_str = filtro_dia if filtro_dia != "Todos" else f"{hoje.day:02d}"
+df_l_dia = df_l_mes[df_l_mes["Data"].astype(str).str.strip().str.endswith(f"-{dia_ref_str}")].copy() if not df_l_mes.empty else pd.DataFrame()
+despesas_dia = float(df_l_dia[df_l_dia["Tipo"].astype(str).str.strip() == "Despesa"]["Valor"].sum()) if not df_l_dia.empty else 0.0
+
+df_l_filt = df_l_dia if filtro_dia != "Todos" else df_l_mes
+
+df_c_filt = df_contas.copy()
+if not df_c_filt.empty and filtro_dia != "Todos":
+    df_c_filt = df_c_filt[pd.to_numeric(df_c_filt["Dia_Vencimento"], errors="coerce").fillna(0).astype(int) == int(filtro_dia)]
+if not df_c_filt.empty and filtro_resp != "Todos":
+    df_c_filt = df_c_filt[df_c_filt["Responsavel"].astype(str).str.strip() == filtro_resp]
+
+df_o_filt = df_orc.copy()
+if not df_o_filt.empty and filtro_resp != "Todos":
+    df_o_filt = df_o_filt[df_o_filt["Responsavel"].astype(str).str.strip().isin([filtro_resp, "Ambos"])]
+
+orcamento_total = float(df_o_filt["Orcamento_Mensal"].sum()) if not df_o_filt.empty else 0.0
+liberado_mes = orcamento_total - despesas_mes
+
+dias_no_mes = calendar.monthrange(int(filtro_ano), int(filtro_mes_num))[1]
+if filtro_mes == mes_atual:
+    dias_restantes = max(dias_no_mes - int(dia_ref_str) + 1, 1)
+else:
+    dias_restantes = dias_no_mes
+
+saldo_antes_do_dia = orcamento_total - (despesas_mes - despesas_dia)
+cota_diaria_total = max(saldo_antes_do_dia / dias_restantes, 0.0)
+liberado_dia = cota_diaria_total - despesas_dia
+
+pct_real_mes = (despesas_mes / orcamento_total) * 100 if orcamento_total > 0 else 0.0
+pct_visual_mes = min(max(pct_real_mes, 10.0), 100.0) if despesas_mes > 0 else 0.0
+
+pct_real_dia = (despesas_dia / cota_diaria_total) * 100 if cota_diaria_total > 0 else (100.0 if despesas_dia > 0 else 0.0)
+pct_visual_dia = min(max(pct_real_dia, 10.0), 100.0) if despesas_dia > 0 else 0.0
+
+estourou_dia = (orcamento_total > 0) and (despesas_dia > cota_diaria_total)
+estourou_mes = (orcamento_total > 0) and (despesas_mes > orcamento_total)
+
+# ==============================================================================
+# PÁGINA 1: INÍCIO
+# ==============================================================================
+if st.session_state.pagina_atual == "Início":
+    lbl_dia_titulo = f"DIA {dia_ref_str}/{filtro_mes_num}" if filtro_dia != "Todos" else f"HOJE ({dia_ref_str}/{filtro_mes_num})"
+
+    carimbo_html = ""
+    if estourou_dia or estourou_mes:
+        if estourou_dia and estourou_mes:
+            motivo_estouro = "Cota diária e orçamento mensal excedidos"
+        elif estourou_dia:
+            motivo_estouro = f"Cota diária excedida em R$ {abs(liberado_dia):,.2f}"
+        else:
+            motivo_estouro = f"Orçamento mensal excedido em R$ {abs(liberado_mes):,.2f}"
+
+        carimbo_html = (
+            '<div class="stamp-alert-wrapper">'
+            '<div class="stamp-alert-box">'
+            '<div class="stamp-main-row">'
+            '<span class="siren-icon">🚨</span>'
+            '<span class="stamp-text">LIMITE ATINGIDO</span>'
+            '<span class="siren-icon">🚨</span>'
+            '</div>'
+            f'<div class="stamp-sub">{motivo_estouro}</div>'
+            '</div>'
+            '</div>'
+        )
+
+    cor_onda_dia = "#FCA5A5" if estourou_dia else "#F48FB1"
+    cor_onda_mes = "#FCA5A5" if estourou_mes else "#F48FB1"
+
+    onda_svg_dia = f'<svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width:100%; height:100%; display:block;"><path d="M0,40 C150,90 350,0 600,40 C850,80 1050,10 1200,40 L1200,120 L0,120 Z" fill="{cor_onda_dia}"></path></svg>'
+    onda_svg_mes = f'<svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width:100%; height:100%; display:block;"><path d="M0,40 C150,90 350,0 600,40 C850,80 1050,10 1200,40 L1200,120 L0,120 Z" fill="{cor_onda_mes}"></path></svg>'
+
+    cls_hero_dia = "hero-card hero-dia hero-estourado" if estourou_dia else "hero-card hero-dia"
+    cls_hero_mes = "hero-card hero-mes hero-estourado" if estourou_mes else "hero-card hero-mes"
+    cls_fill_dia = "water-fill water-fill-red" if estourou_dia else "water-fill"
+    cls_fill_mes = "water-fill water-fill-red" if estourou_mes else "water-fill"
+
+    html_inicio = (
+        f'{carimbo_html}'
+        '<div class="grid-2">'
+        f'<div class="{cls_hero_dia}">'
+        f'<div class="hero-label">LIBERADO NO DIA ({lbl_dia_titulo})</div>'
+        f'<div class="hero-value">R$ {liberado_dia:,.2f}</div>'
+        f'<div class="hero-sub">Cota do dia: R$ {cota_diaria_total:,.2f}</div>'
+        '</div>'
+        f'<div class="{cls_hero_mes}">'
+        f'<div class="hero-label">LIBERADO NO MÊS ({filtro_mes_num}/{filtro_ano})</div>'
+        f'<div class="hero-value">R$ {liberado_mes:,.2f}</div>'
+        f'<div class="hero-sub">Orçamento mês: R$ {orcamento_total:,.2f}</div>'
+        '</div>'
+        '</div>'
+        '<div class="grid-2">'
+        '<div class="water-card">'
+        '<div class="water-header">'
+        '<span class="water-title">Consumo do Dia</span>'
+        f'<span class="water-numbers"><strong>R$ {despesas_dia:,.2f}</strong> / R$ {cota_diaria_total:,.2f}</span>'
+        '</div>'
+        f'<div class="{cls_fill_dia}" style="height: {pct_visual_dia:.1f}%;">'
+        f'<div class="wave-svg-back">{onda_svg_dia}</div>'
+        f'<div class="wave-svg-front">{onda_svg_dia}</div>'
+        '</div>'
+        f'<div class="water-footer">{pct_real_dia:.0f}% da cota do dia</div>'
+        '</div>'
+        '<div class="water-card">'
+        '<div class="water-header">'
+        '<span class="water-title">Consumo do Mês</span>'
+        f'<span class="water-numbers"><strong>R$ {despesas_mes:,.2f}</strong> / R$ {orcamento_total:,.2f}</span>'
+        '</div>'
+        f'<div class="{cls_fill_mes}" style="height: {pct_visual_mes:.1f}%;">'
+        f'<div class="wave-svg-back">{onda_svg_mes}</div>'
+        f'<div class="wave-svg-front">{onda_svg_mes}</div>'
+        '</div>'
+        f'<div class="water-footer">{pct_real_mes:.1f}% do orçamento do mês</div>'
+        '</div>'
+        '</div>'
+    )
+    st.markdown(html_inicio, unsafe_allow_html=True)
+
+# ==============================================================================
+# PÁGINA 2: CONTAS FIXAS
+# ==============================================================================
+elif st.session_state.pagina_atual == "Contas":
+    st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Contas Fixas (Duplo clique para baixar)</div>', unsafe_allow_html=True)
+
+    c_add, c_edit = st.columns(2)
+    with c_add:
+        with st.expander("➕ Nova Conta Fixa"):
+            with st.form("form_nova_conta", clear_on_submit=True):
+                nc_nome = st.text_input("Nome da Conta", placeholder="Ex: Condomínio, Energia...")
+                nc_cat = st.selectbox("Categoria", ["Moradia", "Assinaturas", "Saúde", "Transporte", "Alimentação", "Outros"])
+                nc_dia = st.number_input("Dia Vencimento", min_value=1, max_value=31, value=10)
+                nc_val = st.number_input("Valor Previsto (R$)", min_value=0.01, step=10.0, format="%.2f")
+                nc_resp = st.selectbox("Responsável", ["Ambos", "Nathalia", "Roberto"])
+                if st.form_submit_button("Cadastrar Conta", type="primary"):
+                    if nc_nome.strip():
+                        novo_id = int(pd.to_numeric(df_contas["ID"], errors="coerce").max() + 1) if not df_contas.empty else 1
+                        ws_contas.append_row([novo_id, nc_nome.strip(), nc_cat, int(nc_dia), float(nc_val), nc_resp, "Pendente", mes_atual], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
+                        st.rerun()
+
+    with c_edit:
+        with st.expander("✏️ Editar / Excluir Conta"):
+            if not df_contas.empty:
+                opcoes_c = {f"{r['Conta']} (R$ {float(r['Valor_Previsto']):,.2f})": idx for idx, r in df_contas.iterrows()}
+                sel_c = st.selectbox("Conta", list(opcoes_c.keys()))
+                idx_s = opcoes_c[sel_c]
+                row_s = df_contas.loc[idx_s]
+                with st.form("form_ed_conta"):
+                    ed_nome = st.text_input("Nome", value=str(row_s["Conta"]))
+                    ed_dia = st.number_input("Dia", min_value=1, max_value=31, value=int(pd.to_numeric(row_s["Dia_Vencimento"], errors="coerce") or 1))
+                    ed_val = st.number_input("Valor (R$)", min_value=0.01, value=float(row_s["Valor_Previsto"]), step=10.0, format="%.2f")
+                    b1, b2 = st.columns(2)
+                    if b1.form_submit_button("Salvar", type="primary"):
+                        linha = int(idx_s) + 2
+                        ws_contas.update(f"B{linha}:E{linha}", [[ed_nome.strip(), row_s["Categoria"], int(ed_dia), float(ed_val)]], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
+                        st.rerun()
+                    if b2.form_submit_button("Excluir"):
+                        ws_contas.delete_rows(int(idx_s) + 2)
+                        st.cache_data.clear()
+                        st.rerun()
+
+    if not df_c_filt.empty:
+        df_c_filt["Dia_Num"] = pd.to_numeric(df_c_filt["Dia_Vencimento"], errors="coerce").fillna(1).astype(int)
+        df_c_ord = df_c_filt.sort_values(by=["Status_Mes", "Dia_Num"], ascending=[False, True])
+        cols = st.columns(2)
+        for i, (idx, row) in enumerate(df_c_ord.iterrows()):
+            pago = str(row["Status_Mes"]).strip() == "Pago"
+            dia_v = int(row["Dia_Num"])
+            atrasado = (not pago) and (hoje.day > dia_v) and (filtro_mes == mes_atual)
+            alerta = (not pago) and (0 <= dia_v - hoje.day <= 3) and (filtro_mes == mes_atual)
+
+            card_cls = "white-card card-accent-green" if pago else ("white-card card-accent-amber" if alerta else "white-card card-accent-pink")
+            sla_txt = "✅ PAGO" if pago else ("🚨 VENCIDA" if atrasado else (f"⚠️ Vence dia {dia_v}" if alerta else f"📅 Dia {dia_v}"))
+
+            with cols[i % 2]:
+                st.markdown(
+                    f'<div class="{card_cls}" style="margin-bottom:8px;">'
+                    '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                    f'<strong style="font-size:16px;">{row["Conta"]}</strong>'
+                    f'<span class="tag-pink">{row["Responsavel"]}</span>'
+                    '</div>'
+                    f'<div style="font-size:20px; font-weight:700; color:#C2185B; margin:6px 0;">R$ {float(row["Valor_Previsto"]):,.2f}</div>'
+                    f'<div style="font-size:12px; color:#7A6E7D;">{row["Categoria"]} • {sla_txt}</div>'
+                    '</div>',
+                    unsafe_allow_html=True
+                )
+
+                aguardando = (st.session_state.confirmar_id == f"conta_{row['ID']}")
+                lbl = ("⚠️ Confirmar Reversão" if aguardando else "↩️ Reverter") if pago else ("⚡ Clique novamente p/ Confirmar!" if aguardando else "💛 Marcar Pago (2x)")
+                if st.button(lbl, key=f"btn_c_{row['ID']}", type="primary" if not pago else "secondary"):
+                    if checar_duplo_clique(f"conta_{row['ID']}"):
+                        novo_st = "Pendente" if pago else "Pago"
+                        linha = int(idx) + 2
+                        ws_contas.update_cell(linha, 7, novo_st)
+                        ws_contas.update_cell(linha, 8, mes_atual)
+                        if novo_st == "Pago":
+                            novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
+                            ws_lanc.append_row([novo_id, hoje.strftime("%Y-%m-%d"), mes_atual, "Despesa", row["Categoria"], f"Pgto: {row['Conta']}", float(row["Valor_Previsto"]), row["Responsavel"], "Conta Conjunta", "Realizado"], value_input_option="USER_ENTERED")
+                        st.cache_data.clear()
+                        st.rerun()
+                    else:
+                        st.rerun()
+
+# ==============================================================================
+# PÁGINA 3: LANÇAR NOVO GASTO OU RECEITA
+# ==============================================================================
+elif st.session_state.pagina_atual == "Lançar":
+    st.markdown('<div class="section-kicker">REGISTRO RÁPIDO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Novo Lançamento</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="white-card">', unsafe_allow_html=True)
+    with st.form("form_lanc_mobile", clear_on_submit=True):
+        f_tipo = st.radio("Tipo de Movimentação", ["Despesa", "Receita"], horizontal=True)
+        f_desc = st.text_input("O que foi?", placeholder="Ex: Mercado, Jantar, Uber, Salário...")
+        c1, c2 = st.columns(2)
+        f_valor = c1.number_input("Valor (R$)", min_value=0.01, step=10.0, format="%.2f")
+        f_cat = c2.selectbox("Categoria", ["Alimentação", "Restaurante/Lazer", "Moradia", "Transporte", "Saúde", "Assinaturas", "Salário/Renda", "Outros"])
+        c3, c4 = st.columns(2)
+        opcoes_resp = ["Nathalia", "Roberto", "Ambos"]
+        idx_resp_padrao = opcoes_resp.index(usuario_atual) if usuario_atual in opcoes_resp else 0
+        f_resp = c3.selectbox("Quem fez o gasto?", opcoes_resp, index=idx_resp_padrao)
+        f_pag = c4.selectbox("Forma de Pagamento", ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"])
+        f_data = st.date_input("Data", value=hoje)
+
+        if st.form_submit_button("💛 Salvar Lançamento", type="primary"):
+            if f_desc.strip():
+                novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
+                mes_lanc = f_data.strftime("%Y-%m")
+                ws_lanc.append_row([
+                    novo_id,
+                    f_data.strftime("%Y-%m-%d"),
+                    mes_lanc,
+                    f_tipo,
+                    f_cat,
+                    f_desc.strip(),
+                    round(float(f_valor), 2),
+                    f_resp,
+                    f_pag,
+                    "Realizado"
+                ], value_input_option="USER_ENTERED")
+                st.cache_data.clear()
+                st.session_state.mes_num_sel = f_data.strftime("%m")
+                st.session_state.ano_sel = f_data.strftime("%Y")
+                st.success("Lançamento salvo com sucesso!")
+                time.sleep(0.6)
+                st.session_state.pagina_atual = "Início"
+                st.rerun()
+            else:
+                st.warning("Escreva uma descrição antes de salvar.")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+# ==============================================================================
+# PÁGINA 4: EXTRATO DETALHADO & GRÁFICOS
+# ==============================================================================
+elif st.session_state.pagina_atual == "Extrato":
+    st.markdown('<div class="section-kicker">HISTÓRICO COMPLETO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Gastos Detalhados e Análise</div>', unsafe_allow_html=True)
+
+    receitas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Receita"]["Valor"].sum()) if not df_l_filt.empty else 0.0
+    despesas_filt = float(df_l_filt[df_l_filt["Tipo"] == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
+    st.markdown(
+        '<div class="white-card" style="display:flex; justify-content:space-around; text-align:center;">'
+        f'<div><span style="font-size:11px; color:#7A6E7D;">ENTRADAS</span><br><strong style="color:#10B981; font-size:17px;">R$ {receitas_filt:,.2f}</strong></div>'
+        f'<div><span style="font-size:11px; color:#7A6E7D;">SAÍDAS</span><br><strong style="color:#C2185B; font-size:17px;">R$ {despesas_filt:,.2f}</strong></div>'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    if df_l_filt.empty:
+        st.markdown('<div class="white-card">Nenhum lançamento encontrado para este filtro.</div>', unsafe_allow_html=True)
+    else:
+        gastos_cat = df_l_filt[df_l_filt["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum()
+        if not gastos_cat.empty:
+            st.markdown('<div class="white-card"><strong>Distribuição de Saídas por Categoria</strong></div>', unsafe_allow_html=True)
+            st.bar_chart(gastos_cat, color="#E91E63")
+
+        for _, r_l in df_l_filt.sort_values(by="Data", ascending=False).iterrows():
+            eh_rec = str(r_l["Tipo"]).strip() == "Receita"
+            cor_v = "#10B981" if eh_rec else "#C2185B"
+            sinal = "+" if eh_rec else "-"
+            st.markdown(
+                '<div class="white-card" style="padding:14px 18px; margin-bottom:10px;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                '<div>'
+                f'<strong>{r_l["Descricao"]}</strong> <span class="tag-pink">{r_l["Responsavel"]}</span>'
+                f'<div style="font-size:12px; color:#7A6E7D;">{r_l["Data"]} • {r_l["Categoria"]} • {r_l["Forma_Pagamento"]}</div>'
+                '</div>'
+                f'<div style="font-size:16px; font-weight:700; color:{cor_v};">{sinal} R$ {float(r_l["Valor"]):,.2f}</div>'
+                '</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
+
+# ==============================================================================
+# PÁGINA 5: ORÇAMENTOS POR CATEGORIA, CARTÕES & METAS
+# ==============================================================================
+elif st.session_state.pagina_atual == "Metas":
+    st.markdown('<div class="section-kicker">PLANEJAMENTO</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Orçamentos, Cartões & Metas</div>', unsafe_allow_html=True)
+
+    with st.expander("⚙️ Ajustar Limite de Orçamento por Categoria"):
+        if not df_orc.empty:
+            cats_o = df_orc["Categoria"].tolist()
+            cat_sel_o = st.selectbox("Categoria", cats_o)
+            idx_o = df_orc[df_orc["Categoria"] == cat_sel_o].index[0]
+            val_atual_o = float(df_orc.loc[idx_o, "Orcamento_Mensal"])
+            novo_val_o = st.number_input("Novo Orçamento Mensal (R$)", min_value=0.0, value=val_atual_o, step=100.0, format="%.2f")
+            if st.button("Salvar Orçamento", type="primary"):
+                ws_orc.update_cell(int(idx_o) + 2, 2, float(novo_val_o))
+                st.cache_data.clear()
+                st.success("Orçamento atualizado!")
+                st.rerun()
+
+    with st.expander("➕ Novo Cartão ou Meta de Reserva"):
+        with st.form("form_nova_meta", clear_on_submit=True):
+            nm_item = st.text_input("Nome", placeholder="Ex: Cartão Nubank, Reserva Viagem...")
+            nm_tipo = st.selectbox("Tipo", ["Cartão de Crédito", "Meta de Reserva"])
+            nm_lim = st.number_input("Limite ou Meta Total (R$)", min_value=1.0, step=100.0, format="%.2f")
+            nm_atu = st.number_input("Valor Atual / Fatura (R$)", min_value=0.0, step=50.0, format="%.2f")
+            nm_resp = st.selectbox("Responsável", ["Ambos", "Nathalia", "Roberto"])
+            nm_obs = st.text_input("Observação", placeholder="Ex: Fecha dia 15")
+            if st.form_submit_button("Cadastrar", type="primary"):
+                if nm_item.strip():
+                    ws_metas.append_row([nm_item.strip(), nm_tipo, float(nm_lim), float(nm_atu), nm_resp, nm_obs.strip()], value_input_option="USER_ENTERED")
+                    st.cache_data.clear()
+                    st.rerun()
+
+    if not df_orc.empty:
+        st.markdown('<div class="section-kicker">ORÇAMENTOS POR CATEGORIA</div>', unsafe_allow_html=True)
+        gastos_por_cat = df_l_mes[df_l_mes["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum().to_dict() if not df_l_mes.empty else {}
+        for _, r_orc in df_orc.iterrows():
+            cat_nome = r_orc["Categoria"]
+            lim_cat = float(r_orc["Orcamento_Mensal"])
+            gasto_cat = float(gastos_por_cat.get(cat_nome, 0.0))
+            livre_cat = lim_cat - gasto_cat
+            pct_cat = min(gasto_cat / lim_cat, 1.0) if lim_cat > 0 else 0.0
+            cor_livre = "#10B981" if livre_cat >= 0 else "#DC2626"
+            st.markdown(
+                '<div class="white-card" style="padding:14px 18px; margin-bottom:8px;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                f'<strong>{cat_nome}</strong>'
+                f'<span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: R$ {livre_cat:,.2f}</span>'
+                '</div>'
+                f'<div style="font-size:12px; color:#7A6E7D;">Gasto R$ {gasto_cat:,.2f} de R$ {lim_cat:,.2f}</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
+            st.progress(pct_cat)
+
+    if not df_metas.empty:
+        st.markdown('<div class="section-kicker">CARTÕES & METAS</div>', unsafe_allow_html=True)
+        for idx_m, row in df_metas.iterrows():
+            limite = float(row["Limite_ou_Meta"])
+            atual = float(row["Valor_Atual"])
+            pct = min(atual / limite, 1.0) if limite > 0 else 0.0
+            st.markdown(
+                '<div class="white-card">'
+                '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                f'<strong style="font-size:16px;">{row["Item"]}</strong>'
+                f'<span class="tag-pink">{row["Responsavel"]}</span>'
+                '</div>'
+                '<div style="font-size:14px; margin-top:6px;">'
+                f'<strong style="color:#C2185B;">R$ {atual:,.2f}</strong> de R$ {limite:,.2f} ({pct*100:.0f}%)'
+                '</div>'
+                '</div>',
+                unsafe_allow_html=True
+            )
+            st.progress(pct)
+
+    st.write("")
+    if st.button("🔒 Sair do Portal", key="btn_logout_metas"):
+        st.session_state.usuario_logado = None
+        st.rerun()
+
+# ==============================================================================
+# BARRA DE NAVEGAÇÃO INFERIOR TRANSLÚCIDA (GRID 5 COLUNAS SIMÉTRICAS)
+# ==============================================================================
+nav_cols = st.columns(5)
+abas_nav = [
+    ("Início", "🏠"),
+    ("Contas", "📌"),
+    ("Lançar", "➕"),
+    ("Extrato", "📊"),
+    ("Metas", "🎯")
+]
+
+with nav_cols[0]:
+    st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
+
+for col_n, (chave, icone) in zip(nav_cols, abas_nav):
+    with col_n:
+        ativo = (st.session_state.pagina_atual == chave)
+        if st.button(icone, key=f"nav_{chave}", type="primary" if ativo else "secondary"):
+            st.session_state.pagina_atual = chave
+            st.rerun()
