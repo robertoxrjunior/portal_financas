@@ -8,11 +8,46 @@ import json
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
-    page_title="Portal Finanças | Conta Conjunta",
-    page_icon="🌸",
+    page_title="Portal Finanças",
+    page_icon="☀️",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
+
+# --- VETOR SVG DO SOL DE ENROLADOS (CORONA SUN) ---
+SOL_ENROLADOS_SVG = """
+<svg width="46" height="46" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sunGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="50%" stop-color="#E91E63"/>
+      <stop offset="100%" stop-color="#AD1457"/>
+    </linearGradient>
+  </defs>
+  <!-- Raios principais (8 pontas) -->
+  <path d="M50 4 L55 24 L50 28 L45 24 Z" fill="url(#sunGrad)"/>
+  <path d="M50 96 L55 76 L50 72 L45 76 Z" fill="url(#sunGrad)"/>
+  <path d="M4 50 L24 45 L28 50 L24 55 Z" fill="url(#sunGrad)"/>
+  <path d="M96 50 L76 45 L72 50 L76 55 Z" fill="url(#sunGrad)"/>
+  <path d="M17.5 17.5 L34 29 L33 34 L28 34 Z" fill="url(#sunGrad)"/>
+  <path d="M82.5 82.5 L66 71 L67 66 L72 66 Z" fill="url(#sunGrad)"/>
+  <path d="M82.5 17.5 L71 34 L66 33 L66 28 Z" fill="url(#sunGrad)"/>
+  <path d="M17.5 82.5 L29 66 L34 67 L34 72 Z" fill="url(#sunGrad)"/>
+  <!-- Raios secundários ondulados -->
+  <path d="M33 9 L39 26 L35 28 Z" fill="#F59E0B"/>
+  <path d="M67 9 L61 26 L65 28 Z" fill="#F59E0B"/>
+  <path d="M33 91 L39 74 L35 72 Z" fill="#F59E0B"/>
+  <path d="M67 91 L61 74 L65 72 Z" fill="#F59E0B"/>
+  <path d="M9 33 L26 39 L28 35 Z" fill="#F59E0B"/>
+  <path d="M9 67 L26 61 L28 65 Z" fill="#F59E0B"/>
+  <path d="M91 33 L74 39 L72 35 Z" fill="#F59E0B"/>
+  <path d="M91 67 L74 61 L72 65 Z" fill="#F59E0B"/>
+  <!-- Núcleo solar -->
+  <circle cx="50" cy="50" r="19" fill="url(#sunGrad)"/>
+  <circle cx="50" cy="50" r="13" fill="#FFF8E7" fill-opacity="0.25"/>
+  <circle cx="50" cy="50" r="9" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.85"/>
+</svg>
+"""
 
 # --- ESTILO CLARO (CLEAN MOBILE APP) + ROSA VIBRANTE ---
 st.markdown("""
@@ -20,7 +55,7 @@ st.markdown("""
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
     .stApp {
-        background: linear-gradient(180deg, #F8F4F7 0%, #F1EBF0 100%);
+        background: linear-gradient(180deg, #F8F4F7 0%, #EFE7EE 100%);
         color: #1F1B24;
         font-family: 'Inter', sans-serif;
     }
@@ -32,7 +67,7 @@ st.markdown("""
     .block-container {
         padding-top: 1.4rem !important;
         padding-bottom: 6.5rem !important;
-        max-width: 920px !important;
+        max-width: 780px !important;
     }
 
     /* Cabeçalho */
@@ -50,7 +85,6 @@ st.markdown("""
         font-weight: 700;
         color: #1F1B24;
         line-height: 1.15;
-        margin-bottom: 14px;
     }
     .section-kicker {
         font-size: 11px;
@@ -71,7 +105,7 @@ st.markdown("""
     /* Cards brancos */
     .white-card {
         background-color: #FFFFFF;
-        border-radius: 22px;
+        border-radius: 24px;
         padding: 18px 20px;
         box-shadow: 0 8px 24px rgba(194, 24, 91, 0.06);
         border: 1px solid rgba(233, 30, 99, 0.08);
@@ -81,50 +115,98 @@ st.markdown("""
     .card-accent-green { border-left: 5px solid #10B981; opacity: 0.85; }
     .card-accent-amber { border-left: 5px solid #F59E0B; }
 
-    /* Hero Orçamento Livre */
+    /* Card Destaque "Disponível para Gastar" */
     .hero-budget {
         background: linear-gradient(135deg, #E91E63 0%, #AD1457 100%);
         color: #FFFFFF;
-        border-radius: 24px;
-        padding: 22px 24px;
+        border-radius: 26px;
+        padding: 24px 24px;
         box-shadow: 0 12px 28px rgba(233, 30, 99, 0.25);
-        margin-bottom: 16px;
+        margin-bottom: 18px;
+        text-align: center;
     }
     .hero-label {
         font-size: 12px;
         font-weight: 600;
-        letter-spacing: 0.8px;
+        letter-spacing: 1px;
         text-transform: uppercase;
-        opacity: 0.9;
+        opacity: 0.92;
     }
     .hero-value {
-        font-size: 32px;
+        font-size: 38px;
         font-weight: 700;
-        margin: 4px 0 8px 0;
+        margin: 6px 0 4px 0;
     }
-    .hero-sub { font-size: 13px; opacity: 0.92; }
+    .hero-sub {
+        font-size: 13px;
+        opacity: 0.9;
+    }
 
-    /* Mini KPIs */
-    .kpi-box {
+    /* Card estilo Tanque de Água Subindo (igual referência) */
+    .water-card {
+        position: relative;
         background-color: #FFFFFF;
-        border-radius: 18px;
-        padding: 12px 8px;
-        text-align: center;
-        box-shadow: 0 4px 14px rgba(31, 27, 36, 0.04);
-        border: 1px solid rgba(233, 30, 99, 0.08);
-        margin-bottom: 8px;
+        border-radius: 26px;
+        height: 250px;
+        padding: 22px 24px;
+        box-shadow: 0 10px 28px rgba(194, 24, 91, 0.08);
+        border: 1px solid rgba(233, 30, 99, 0.12);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        margin-bottom: 16px;
     }
-    .kpi-lbl {
-        font-size: 10px;
-        font-weight: 700;
-        color: #7A6E7D;
-        text-transform: uppercase;
+    .water-header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
     }
-    .kpi-num {
-        font-size: 16px;
+    .water-title {
+        font-size: 17px;
         font-weight: 700;
-        margin-top: 4px;
         color: #1F1B24;
+    }
+    .water-numbers {
+        font-size: 15px;
+        color: #7A6E7D;
+    }
+    .water-numbers strong {
+        font-size: 18px;
+        color: #C2185B;
+    }
+    .water-footer {
+        position: relative;
+        z-index: 2;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 600;
+        color: #4A3B47;
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(4px);
+        padding: 6px 14px;
+        border-radius: 999px;
+        align-self: center;
+    }
+    .water-fill {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background: linear-gradient(180deg, rgba(244, 143, 177, 0.55) 0%, rgba(233, 30, 99, 0.78) 100%);
+        transition: height 0.8s ease-in-out;
+        z-index: 1;
+    }
+    .water-wave {
+        position: absolute;
+        top: -14px;
+        left: 0;
+        width: 200%;
+        height: 20px;
+        background: radial-gradient(circle at 20px 14px, transparent 14px, rgba(244, 143, 177, 0.55) 15px);
+        background-size: 40px 20px;
     }
 
     /* Tag Rosa */
@@ -161,46 +243,48 @@ st.markdown("""
         border: none !important;
     }
 
-    /* --- CORREÇÃO DA BARRA INFERIOR NO CELULAR (NÃO EMPILHA E NÃO DEFORMA) --- */
+    /* --- BARRA INFERIOR FIXA SOMENTE ÍCONES (NUNCA QUEBRA NO CELULAR) --- */
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {
         position: fixed !important;
-        bottom: 12px !important;
+        bottom: 14px !important;
         left: 50% !important;
         transform: translateX(-50%) !important;
-        width: 95% !important;
-        max-width: 560px !important;
+        width: 92% !important;
+        max-width: 420px !important;
         background: rgba(255, 255, 255, 0.96) !important;
-        backdrop-filter: blur(12px);
+        backdrop-filter: blur(14px);
         border-radius: 999px !important;
-        padding: 6px 8px !important;
-        box-shadow: 0 10px 28px rgba(31, 27, 36, 0.18) !important;
+        padding: 6px 10px !important;
+        box-shadow: 0 10px 30px rgba(31, 27, 36, 0.16) !important;
         border: 1px solid rgba(233, 30, 99, 0.18) !important;
         z-index: 9999 !important;
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         align-items: center !important;
-        justify-content: space-between !important;
+        justify-content: space-around !important;
         gap: 4px !important;
     }
-    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div[data-testid="column"] {
-        flex: 1 1 0% !important;
-        min-width: 0 !important;
+    div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {
+        flex: 1 1 20% !important;
         width: 20% !important;
+        min-width: 0 !important;
+        max-width: 20% !important;
     }
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {
         border-radius: 999px !important;
-        padding: 6px 2px !important;
-        min-height: 38px !important;
-        font-size: 11px !important;
-        line-height: 1.15 !important;
-        white-space: pre-line !important;
+        padding: 8px 0 !important;
+        min-height: 44px !important;
+        height: 44px !important;
         border: none !important;
         box-shadow: none !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
     }
     div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {
-        font-size: 11px !important;
-        line-height: 1.15 !important;
+        font-size: 20px !important;
+        line-height: 1 !important;
         margin: 0 !important;
     }
 </style>
@@ -217,11 +301,11 @@ if st.session_state.usuario_logado is None:
     st.write("")
     _, col_login, _ = st.columns([1, 2, 1])
     with col_login:
-        st.markdown("""
+        st.markdown(f"""
         <div class="white-card" style="text-align:center; padding: 28px 24px;">
-            <div style="font-size: 40px; margin-bottom: 6px;">🌸</div>
+            <div style="display:flex; justify-content:center; margin-bottom: 8px;">{SOL_ENROLADOS_SVG}</div>
             <div style="font-family: 'Playfair Display', serif; font-size: 26px; font-weight: 700; color: #1F1B24;">Portal Finanças</div>
-            <div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito • Conta Conjunta</div>
+            <div style="font-size: 13px; color: #7A6E7D; margin-top: 4px;">Acesso restrito</div>
         </div>
         """, unsafe_allow_html=True)
 
@@ -229,7 +313,7 @@ if st.session_state.usuario_logado is None:
             usuarios_validos = dict(st.secrets.get("usuarios", {"Roberto": "1234", "Nathalia": "1234"}))
             user_input = st.selectbox("Quem está acessando?", list(usuarios_validos.keys()))
             senha_input = st.text_input("Senha", type="password", placeholder="Digite sua senha")
-            entrar = st.form_submit_button("Entrar no Portal", type="primary")
+            entrar = st.form_submit_button("Entrar", type="primary")
 
             if entrar:
                 if str(usuarios_validos.get(user_input)) == str(senha_input):
@@ -240,7 +324,7 @@ if st.session_state.usuario_logado is None:
     st.stop()
 
 # ==============================================================================
-# DAQUI PARA BAIXO: PORTAL LOGADO
+# PORTAL LOGADO
 # ==============================================================================
 usuario_atual = st.session_state.usuario_logado
 
@@ -326,36 +410,37 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
     if precisa_reset:
         st.rerun()
 
-# --- CABEÇALHO PERSONALIZADO + BOTÃO SAIR ---
-col_top1, col_top2 = st.columns([4, 1])
-with col_top1:
-    st.markdown(f'<div class="top-date">{data_extenso}</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="top-greeting">Olá, {usuario_atual}</div>', unsafe_allow_html=True)
-with col_top2:
-    if st.button("🔒 Sair", key="btn_logout"):
-        st.session_state.usuario_logado = None
-        st.rerun()
+# --- CABEÇALHO COM SOL DE ENROLADOS + SAIR ---
+st.markdown(f"""
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <div>
+        <div class="top-date">{data_extenso}</div>
+        <div class="top-greeting">Olá, {usuario_atual}</div>
+    </div>
+    <div>{SOL_ENROLADOS_SVG}</div>
+</div>
+""", unsafe_allow_html=True)
 
-f1, f2 = st.columns(2)
+f1, f2, f3 = st.columns([2, 2, 1])
 with f1:
     meses_disp = sorted(list(set(df_lanc["Mes_Referencia"].astype(str).tolist() + [mes_atual])), reverse=True) if not df_lanc.empty else [mes_atual]
     filtro_mes = st.selectbox("Período", meses_disp, index=0, label_visibility="collapsed")
 with f2:
     filtro_resp = st.selectbox("Pessoa", ["Todos", "Roberto", "Nathalia", "Ambos"], label_visibility="collapsed")
+with f3:
+    if st.button("🔒", key="btn_logout", help="Sair"):
+        st.session_state.usuario_logado = None
+        st.rerun()
 
 df_l_filt = df_lanc[df_lanc["Mes_Referencia"].astype(str) == filtro_mes].copy() if not df_lanc.empty else pd.DataFrame()
 if not df_l_filt.empty and filtro_resp != "Todos":
     df_l_filt = df_l_filt[df_l_filt["Responsavel"] == filtro_resp]
 
-receitas = float(df_l_filt[df_l_filt["Tipo"] == "Receita"]["Valor"].sum()) if not df_l_filt.empty else 0.0
 despesas = float(df_l_filt[df_l_filt["Tipo"] == "Despesa"]["Valor"].sum()) if not df_l_filt.empty else 0.0
 
 df_c_filt = df_contas.copy()
 if not df_c_filt.empty and filtro_resp != "Todos":
     df_c_filt = df_c_filt[df_c_filt["Responsavel"] == filtro_resp]
-
-pendentes_val = float(df_c_filt[df_c_filt["Status_Mes"] == "Pendente"]["Valor_Previsto"].sum()) if not df_c_filt.empty else 0.0
-qtd_pendentes = len(df_c_filt[df_c_filt["Status_Mes"] == "Pendente"]) if not df_c_filt.empty else 0
 
 df_o_filt = df_orc.copy()
 if not df_o_filt.empty and filtro_resp != "Todos":
@@ -363,78 +448,36 @@ if not df_o_filt.empty and filtro_resp != "Todos":
 
 orcamento_total = float(df_o_filt["Orcamento_Mensal"].sum()) if not df_o_filt.empty else 0.0
 liberado_gastar = orcamento_total - despesas
-pct_orc_usado = min(despesas / orcamento_total, 1.0) if orcamento_total > 0 else 0.0
+pct_agua = min(max((despesas / orcamento_total) * 100, 0.0), 100.0) if orcamento_total > 0 else 0.0
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO
+# PÁGINA 1: INÍCIO (CLEAN: QUANTO PODEMOS GASTAR + TANQUE DE ÁGUA SUBINDO)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
-    st.markdown('<div class="section-kicker">ORÇAMENTO DO MÊS</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Disponível para gastar</div>', unsafe_allow_html=True)
-
-    cor_status_orc = "Dentro do limite" if liberado_gastar >= 0 else "Orçamento estourado"
+    st.write("")
     st.markdown(f"""
     <div class="hero-budget">
-        <div class="hero-label">LIBERADO PARA GASTAR ({filtro_mes})</div>
+        <div class="hero-label">DISPONÍVEL PARA GASTAR ({filtro_mes})</div>
         <div class="hero-value">R$ {liberado_gastar:,.2f}</div>
-        <div class="hero-sub">Gasto: <strong>R$ {despesas:,.2f}</strong> de R$ {orcamento_total:,.2f} previstos • {cor_status_orc}</div>
+        <div class="hero-sub">Orçamento total previsto: R$ {orcamento_total:,.2f}</div>
     </div>
     """, unsafe_allow_html=True)
-    st.progress(pct_orc_usado)
 
-    k1, k2, k3 = st.columns(3)
-    k1.markdown(f'<div class="kpi-box"><div class="kpi-lbl">Entradas</div><div class="kpi-num" style="color:#10B981;">R$ {receitas:,.2f}</div></div>', unsafe_allow_html=True)
-    k2.markdown(f'<div class="kpi-box"><div class="kpi-lbl">Saídas</div><div class="kpi-num" style="color:#E91E63;">R$ {despesas:,.2f}</div></div>', unsafe_allow_html=True)
-    k3.markdown(f'<div class="kpi-box"><div class="kpi-lbl">A Pagar ({qtd_pendentes})</div><div class="kpi-num" style="color:#D97706;">R$ {pendentes_val:,.2f}</div></div>', unsafe_allow_html=True)
-
-    st.write("")
-    st.markdown('<div class="section-kicker">ACOMPANHAMENTO POR CATEGORIA</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Quanto resta em cada orçamento</div>', unsafe_allow_html=True)
-
-    if not df_o_filt.empty:
-        gastos_por_cat = df_l_filt[df_l_filt["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum().to_dict() if not df_l_filt.empty else {}
-        cols_orc = st.columns(2)
-        for i, (_, r_orc) in enumerate(df_o_filt.iterrows()):
-            cat_nome = r_orc["Categoria"]
-            lim_cat = float(r_orc["Orcamento_Mensal"])
-            gasto_cat = float(gastos_por_cat.get(cat_nome, 0.0))
-            livre_cat = lim_cat - gasto_cat
-            pct_cat = min(gasto_cat / lim_cat, 1.0) if lim_cat > 0 else 0.0
-
-            with cols_orc[i % 2]:
-                cor_livre = "#10B981" if livre_cat >= 0 else "#DC2626"
-                st.markdown(f"""
-                <div class="white-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <strong style="font-size:15px;">{cat_nome}</strong>
-                        <span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: R$ {livre_cat:,.2f}</span>
-                    </div>
-                    <div style="font-size:12px; color:#7A6E7D; margin-top:4px;">
-                        Gasto R$ {gasto_cat:,.2f} de R$ {lim_cat:,.2f}
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
-                st.progress(pct_cat)
-
-    st.markdown('<div class="section-kicker">PRÓXIMOS VENCIMENTOS</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Contas pendentes do mês</div>', unsafe_allow_html=True)
-
-    pendentes_df = df_c_filt[df_c_filt["Status_Mes"] == "Pendente"].sort_values(by="Dia_Vencimento") if not df_c_filt.empty else pd.DataFrame()
-    if pendentes_df.empty:
-        st.markdown('<div class="white-card card-accent-green">🎉 <strong>Tudo em dia!</strong> Nenhuma conta pendente neste mês.</div>', unsafe_allow_html=True)
-    else:
-        for _, r_p in pendentes_df.head(4).iterrows():
-            st.markdown(f"""
-            <div class="white-card card-accent-pink" style="padding:14px 18px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <div>
-                        <strong>{r_p['Conta']}</strong> <span class="tag-pink">{r_p['Responsavel']}</span>
-                        <div style="font-size:12px; color:#7A6E7D;">Vence dia {int(r_p['Dia_Vencimento'])} • {r_p['Categoria']}</div>
-                    </div>
-                    <div style="font-size:16px; font-weight:700; color:#C2185B;">R$ {float(r_p['Valor_Previsto']):,.2f}</div>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    # Dashboard estilo "Água Subindo" mostrando o consumo do orçamento
+    st.markdown(f"""
+    <div class="water-card">
+        <div class="water-header">
+            <span class="water-title">Consumo do Orçamento</span>
+            <span class="water-numbers"><strong>R$ {despesas:,.2f}</strong> / R$ {orcamento_total:,.2f}</span>
+        </div>
+        <div class="water-fill" style="height: {pct_agua:.1f}%;">
+            <div class="water-wave"></div>
+        </div>
+        <div class="water-footer">
+            {pct_agua:.0f}% do orçamento utilizado neste mês
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
 # ==============================================================================
 # PÁGINA 2: CONTAS FIXAS
@@ -503,7 +546,7 @@ elif st.session_state.pagina_atual == "Contas":
                 """, unsafe_allow_html=True)
 
                 aguardando = (st.session_state.confirmar_id == f"conta_{row['ID']}")
-                lbl = ("⚠️ Confirmar Reversão" if aguardando else "↩️ Reverter") if pago else ("⚡ Clique novamente p/ Confirmar!" if aguardando else "🌸 Marcar Pago (2x)")
+                lbl = ("⚠️ Confirmar Reversão" if aguardando else "↩️ Reverter") if pago else ("⚡ Clique novamente p/ Confirmar!" if aguardando else "☀️ Marcar Pago (2x)")
                 if st.button(lbl, key=f"btn_c_{row['ID']}", type="primary" if not pago else "secondary"):
                     if checar_duplo_clique(f"conta_{row['ID']}"):
                         novo_st = "Pendente" if pago else "Pago"
@@ -522,7 +565,7 @@ elif st.session_state.pagina_atual == "Contas":
 # ==============================================================================
 elif st.session_state.pagina_atual == "Lançar":
     st.markdown('<div class="section-kicker">REGISTRO RÁPIDO</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Novo Lançamento na Conta</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Novo Lançamento</div>', unsafe_allow_html=True)
 
     st.markdown('<div class="white-card">', unsafe_allow_html=True)
     with st.form("form_lanc_mobile", clear_on_submit=True):
@@ -538,7 +581,7 @@ elif st.session_state.pagina_atual == "Lançar":
         f_pag = c4.selectbox("Forma de Pagamento", ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"])
         f_data = st.date_input("Data", value=hoje)
 
-        if st.form_submit_button("🌸 Salvar Lançamento", type="primary"):
+        if st.form_submit_button("☀️ Salvar Lançamento", type="primary"):
             if f_desc.strip():
                 novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
                 ws_lanc.append_row([novo_id, f_data.strftime("%Y-%m-%d"), f_data.strftime("%Y-%m"), f_tipo, f_cat, f_desc.strip(), float(f_valor), f_resp, f_pag, "Realizado"])
@@ -556,6 +599,14 @@ elif st.session_state.pagina_atual == "Lançar":
 elif st.session_state.pagina_atual == "Extrato":
     st.markdown('<div class="section-kicker">HISTÓRICO COMPLETO</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Gastos Detalhados e Análise</div>', unsafe_allow_html=True)
+
+    receitas_mes = float(df_l_filt[df_l_filt["Tipo"] == "Receita"]["Valor"].sum()) if not df_l_filt.empty else 0.0
+    st.markdown(f"""
+    <div class="white-card" style="display:flex; justify-content:space-around; text-align:center;">
+        <div><span style="font-size:11px; color:#7A6E7D;">ENTRADAS</span><br><strong style="color:#10B981; font-size:17px;">R$ {receitas_mes:,.2f}</strong></div>
+        <div><span style="font-size:11px; color:#7A6E7D;">SAÍDAS</span><br><strong style="color:#C2185B; font-size:17px;">R$ {despesas:,.2f}</strong></div>
+    </div>
+    """, unsafe_allow_html=True)
 
     if df_l_filt.empty:
         st.markdown('<div class="white-card">Nenhum lançamento encontrado para este período.</div>', unsafe_allow_html=True)
@@ -582,11 +633,11 @@ elif st.session_state.pagina_atual == "Extrato":
             """, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 5: ORÇAMENTOS, CARTÕES & METAS
+# PÁGINA 5: ORÇAMENTOS POR CATEGORIA, CARTÕES & METAS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Metas":
     st.markdown('<div class="section-kicker">PLANEJAMENTO</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Orçamentos Mensais, Cartões & Metas</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Orçamentos, Cartões & Metas</div>', unsafe_allow_html=True)
 
     with st.expander("⚙️ Ajustar Limite de Orçamento por Categoria"):
         if not df_orc.empty:
@@ -613,7 +664,29 @@ elif st.session_state.pagina_atual == "Metas":
                     ws_metas.append_row([nm_item.strip(), nm_tipo, float(nm_lim), float(nm_atu), nm_resp, nm_obs.strip()])
                     st.rerun()
 
+    if not df_orc.empty:
+        st.markdown('<div class="section-kicker">ORÇAMENTOS POR CATEGORIA</div>', unsafe_allow_html=True)
+        gastos_por_cat = df_l_filt[df_l_filt["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum().to_dict() if not df_l_filt.empty else {}
+        for _, r_orc in df_orc.iterrows():
+            cat_nome = r_orc["Categoria"]
+            lim_cat = float(r_orc["Orcamento_Mensal"])
+            gasto_cat = float(gastos_por_cat.get(cat_nome, 0.0))
+            livre_cat = lim_cat - gasto_cat
+            pct_cat = min(gasto_cat / lim_cat, 1.0) if lim_cat > 0 else 0.0
+            cor_livre = "#10B981" if livre_cat >= 0 else "#DC2626"
+            st.markdown(f"""
+            <div class="white-card" style="padding:14px 18px; margin-bottom:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <strong>{cat_nome}</strong>
+                    <span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: R$ {livre_cat:,.2f}</span>
+                </div>
+                <div style="font-size:12px; color:#7A6E7D;">Gasto R$ {gasto_cat:,.2f} de R$ {lim_cat:,.2f}</div>
+            </div>
+            """, unsafe_allow_html=True)
+            st.progress(pct_cat)
+
     if not df_metas.empty:
+        st.markdown('<div class="section-kicker">CARTÕES & METAS</div>', unsafe_allow_html=True)
         for idx_m, row in df_metas.iterrows():
             limite = float(row["Limite_ou_Meta"])
             atual = float(row["Valor_Atual"])
@@ -632,23 +705,23 @@ elif st.session_state.pagina_atual == "Metas":
             st.progress(pct)
 
 # ==============================================================================
-# BARRA DE NAVEGAÇÃO INFERIOR FIXA (RESPONSIVA PARA CELULAR)
+# BARRA DE NAVEGAÇÃO INFERIOR FIXA (SOMENTE ÍCONES PARA CELULAR)
 # ==============================================================================
 nav_cols = st.columns(5)
 abas_nav = [
-    ("Início", "🏠\nInício"),
-    ("Contas", "📌\nContas"),
-    ("Lançar", "➕\nLançar"),
-    ("Extrato", "📊\nExtrato"),
-    ("Metas", "🎯\nMetas")
+    ("Início", "🏠"),
+    ("Contas", "📌"),
+    ("Lançar", "➕"),
+    ("Extrato", "📊"),
+    ("Metas", "🎯")
 ]
 
 with nav_cols[0]:
     st.markdown('<div id="bottom-nav-marker"></div>', unsafe_allow_html=True)
 
-for col_n, (chave, rotulo) in zip(nav_cols, abas_nav):
+for col_n, (chave, icone) in zip(nav_cols, abas_nav):
     with col_n:
         ativo = (st.session_state.pagina_atual == chave)
-        if st.button(rotulo, key=f"nav_{chave}", type="primary" if ativo else "secondary"):
+        if st.button(icone, key=f"nav_{chave}", type="primary" if ativo else "secondary"):
             st.session_state.pagina_atual = chave
             st.rerun()
