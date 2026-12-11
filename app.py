@@ -61,7 +61,6 @@ if "usuario_logado" not in st.session_state:
 
 def obter_tema_usuario(usuario):
     if usuario == "Roberto":
-        # Mesmo azul do Portal Estruturados (#071d36 e #0b3b60)
         return {
             "bg_grad": "linear-gradient(180deg, #F4F6F9 0%, #E2E8F0 100%)",
             "kicker": "#0b3b60",
@@ -82,7 +81,6 @@ def obter_tema_usuario(usuario):
             "nav_active": "rgba(11, 59, 96, 0.92)"
         }
     elif usuario == "Nathalia":
-        # Tema Lilás para a Nathalia
         return {
             "bg_grad": "linear-gradient(180deg, #F6F4FA 0%, #EDE9FE 100%)",
             "kicker": "#7C3AED",
@@ -103,7 +101,6 @@ def obter_tema_usuario(usuario):
             "nav_active": "rgba(124, 58, 237, 0.90)"
         }
     else:
-        # Tema Neutro Dourado para a tela de Login
         return {
             "bg_grad": "linear-gradient(180deg, #F8F7F4 0%, #EFECE6 100%)",
             "kicker": "#9A7420",
@@ -497,7 +494,14 @@ div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="e
 }}
 
 /* --- BARRA INFERIOR TRANSLÚCIDA ACIMA DO RODAPÉ --- */
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
+div[data-testid="element-container"]:has(#bottom-nav-marker),
+div[data-testid="stElementContainer"]:has(#bottom-nav-marker) {{
+    display: none !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] {{
     position: fixed !important;
     bottom: 56px !important;
     left: 50% !important;
@@ -519,7 +523,7 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     justify-items: center !important;
     gap: 0px !important;
 }}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {{
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] > div {{
     width: 100% !important;
     height: 58px !important;
     min-width: 0 !important;
@@ -529,27 +533,20 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div {{
     padding: 0 !important;
     margin: 0 !important;
 }}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) > div > div[data-testid="stVerticalBlock"] {{
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="stVerticalBlock"],
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="element-container"],
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div[data-testid="stElementContainer"],
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] div.stButton {{
     display: flex !important;
-    flex-direction: row !important;
     align-items: center !important;
     justify-content: center !important;
     width: 100% !important;
-    height: 100% !important;
-    gap: 0 !important;
-}}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"] {{
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
+    height: 58px !important;
     margin: 0 !important;
     padding: 0 !important;
-    width: auto !important;
+    gap: 0 !important;
 }}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) div[data-testid="element-container"]:has(#bottom-nav-marker) {{
-    display: none !important;
-}}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {{
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button {{
     border-radius: 50% !important;
     padding: 0 !important;
     width: 42px !important;
@@ -565,10 +562,10 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button {{
     justify-content: center !important;
     margin: 0 !important;
 }}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button[kind="primary"] {{
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button[kind="primary"] {{
     background-color: {tema["nav_active"]} !important;
 }}
-div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {{
+div:has(#bottom-nav-marker) + div[data-testid="stHorizontalBlock"] button p {{
     font-size: 19px !important;
     line-height: 1 !important;
     margin: 0 !important;
@@ -1286,6 +1283,7 @@ elif st.session_state.pagina_atual == "Metas":
 # ==============================================================================
 # BARRA DE NAVEGAÇÃO INFERIOR TRANSLÚCIDA (GRID 5 COLUNAS SIMÉTRICAS)
 # ==============================================================================
+st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
 nav_cols = st.columns(5)
 abas_nav = [
     ("Início", "🏠"),
@@ -1294,9 +1292,6 @@ abas_nav = [
     ("Extrato", "📊"),
     ("Metas", "🎯")
 ]
-
-with nav_cols[0]:
-    st.markdown('<span id="bottom-nav-marker"></span>', unsafe_allow_html=True)
 
 for col_n, (chave, icone) in zip(nav_cols, abas_nav):
     with col_n:
