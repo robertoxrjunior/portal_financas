@@ -595,12 +595,12 @@ def obter_tema_usuario(usuario, dark=False):
 tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark_mode)
 
 # ==============================================================================
-# TELA DE LOGIN (GRAMADO - RS + LUZES DE NATAL LUZ & SELECTBOX DE ALTO CONTRASTE)
+# TELA DE ACESSO / SENHA (GRAMADO - RS + SELETOR DE USUÁRIO NÍTIDO)
 # ==============================================================================
 if st.session_state.usuario_logado is None:
     st.markdown(f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Playfair+Display:wght@600;700&display=swap');
 
     [data-testid="stSidebar"],
     [data-testid="collapsedControl"],
@@ -684,12 +684,12 @@ if st.session_state.usuario_logado is None:
     }}
 
     div[data-testid="stForm"] {{
-        background: rgba(255, 255, 255, 0.90) !important;
+        background: rgba(255, 255, 255, 0.94) !important;
         backdrop-filter: blur(20px) saturate(160%) !important;
         -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
         border-radius: 26px !important;
         padding: 28px 24px 24px 24px !important;
-        border: 1.5px solid rgba(255, 255, 255, 0.95) !important;
+        border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
         box-shadow: 0 22px 50px rgba(15, 23, 42, 0.42) !important;
     }}
 
@@ -699,55 +699,55 @@ if st.session_state.usuario_logado is None:
         font-size: 13px !important;
     }}
 
-    /* --- CORREÇÃO VISIBILIDADE DO USUÁRIO SELECIONADO NO SELECTBOX --- */
-    div[data-testid="stForm"] div[data-baseweb="select"] > div {{
-        background-color: #FFFFFF !important;
-        border: 2px solid #0b3b60 !important;
-        border-radius: 14px !important;
-        min-height: 46px !important;
-        box-shadow: 0 2px 8px rgba(11, 59, 96, 0.14) !important;
+    /* Seletor horizontal de usuário (evita barra azul do BaseWeb cobrindo o nome) */
+    div[data-testid="stForm"] div[role="radiogroup"] {{
+        display: flex !important;
+        flex-direction: row !important;
+        gap: 10px !important;
+        width: 100% !important;
+        margin-top: 4px !important;
+        margin-bottom: 6px !important;
     }}
 
-    div[data-testid="stForm"] div[data-baseweb="select"] span,
-    div[data-testid="stForm"] div[data-baseweb="select"] div,
-    div[data-testid="stForm"] div[data-baseweb="select"] input {{
+    div[data-testid="stForm"] div[role="radiogroup"] > label {{
+        flex: 1 1 0 !important;
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 14px !important;
+        padding: 10px 12px !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06) !important;
+        transition: all 0.15s ease !important;
+    }}
+
+    div[data-testid="stForm"] div[role="radiogroup"] > label p {{
         color: #0F172A !important;
         -webkit-text-fill-color: #0F172A !important;
         font-weight: 800 !important;
-        font-size: 15px !important;
+        font-size: 14px !important;
         opacity: 1 !important;
     }}
 
-    div[data-testid="stForm"] div[data-baseweb="select"] svg {{
-        fill: #0b3b60 !important;
-        color: #0b3b60 !important;
+    div[data-testid="stForm"] div[role="radiogroup"] > label:has(input:checked) {{
+        background-color: #DBEAFE !important;
+        border: 2px solid #0b3b60 !important;
+        box-shadow: 0 4px 12px rgba(11, 59, 96, 0.18) !important;
     }}
 
-    /* Lista suspensa do Selectbox (renderizada fora do form no DOM) */
-    div[data-baseweb="popover"] ul[role="listbox"] {{
-        background-color: #FFFFFF !important;
-        border-radius: 14px !important;
-        border: 1.5px solid #CBD5E1 !important;
-        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22) !important;
-    }}
-    div[data-baseweb="popover"] ul[role="listbox"] li {{
-        color: #0F172A !important;
-        -webkit-text-fill-color: #0F172A !important;
-        font-weight: 600 !important;
-        font-size: 14.5px !important;
-        background-color: #FFFFFF !important;
-    }}
-    div[data-baseweb="popover"] ul[role="listbox"] li[aria-selected="true"] {{
-        background-color: #DBEAFE !important;
+    div[data-testid="stForm"] div[role="radiogroup"] > label:has(input:checked) p {{
         color: #0b3b60 !important;
         -webkit-text-fill-color: #0b3b60 !important;
-        font-weight: 800 !important;
+        font-weight: 900 !important;
     }}
 
     /* Campo de Senha com Alto Contraste */
     div[data-testid="stForm"] div[data-baseweb="input"] > div {{
         background-color: #FFFFFF !important;
-        border: 1.5px solid #CBD5E1 !important;
+        border: 1.5px solid #94A3B8 !important;
         border-radius: 14px !important;
         min-height: 46px !important;
     }}
@@ -806,7 +806,11 @@ if st.session_state.usuario_logado is None:
         usuarios_validos = dict(
             st.secrets.get("usuarios", {"Roberto": "1234", "Nathalia": "1234"})
         )
-        user_input = st.selectbox("Usuário", list(usuarios_validos.keys()))
+        user_input = st.radio(
+            "Quem vai entrar?",
+            list(usuarios_validos.keys()),
+            horizontal=True
+        )
         senha_input = st.text_input("Senha de acesso", type="password", placeholder="••••••••")
         entrar = st.form_submit_button("Entrar no Portal", type="primary")
 
