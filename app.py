@@ -10,6 +10,7 @@ import base64
 import os
 import re
 import io
+import math
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
@@ -69,15 +70,15 @@ def obter_fundo_gramado_uri():
         'xmlns="http://www.w3.org/2000/svg">'
         '<defs>'
         '<linearGradient id="serraSky" x1="0%" y1="0%" x2="0%" y2="100%">'
-        '<stop offset="0%" stop-color="#0F172A"/>'
-        '<stop offset="36%" stop-color="#1E3A5F"/>'
-        '<stop offset="70%" stop-color="#475569"/>'
-        '<stop offset="100%" stop-color="#F59E0B"/>'
+        '<stop offset="0%" stop-color="#090D16"/>'
+        '<stop offset="38%" stop-color="#1E3A5F"/>'
+        '<stop offset="72%" stop-color="#334155"/>'
+        '<stop offset="100%" stop-color="#D97706"/>'
         '</linearGradient>'
-        '<radialGradient id="serraGlow" cx="68%" cy="46%" r="45%">'
-        '<stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.9"/>'
+        '<radialGradient id="serraGlow" cx="68%" cy="46%" r="48%">'
+        '<stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.92"/>'
         '<stop offset="45%" stop-color="#F59E0B" stop-opacity="0.35"/>'
-        '<stop offset="100%" stop-color="#1E293B" stop-opacity="0"/>'
+        '<stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>'
         '</radialGradient>'
         '<linearGradient id="lakeGrad" x1="0%" y1="0%" x2="0%" y2="100%">'
         '<stop offset="0%" stop-color="#064E3B"/>'
@@ -87,14 +88,11 @@ def obter_fundo_gramado_uri():
         '</defs>'
         '<rect width="1600" height="900" fill="url(#serraSky)"/>'
         '<rect width="1600" height="900" fill="url(#serraGlow)"/>'
-        # Montanhas da Serra Gaucha ao fundo
         '<path d="M0,520 L260,360 L540,480 L860,330 L1180,460 L1460,350 L1600,420 L1600,900 L0,900 Z" fill="#1E293B" opacity="0.72"/>'
         '<path d="M0,560 Q420,470 840,540 T1600,500 L1600,900 L0,900 Z" fill="#14532D" opacity="0.88"/>'
-        # Lago Negro refletindo o entardecer
         '<path d="M0,635 Q450,610 900,640 T1600,625 L1600,900 L0,900 Z" fill="url(#lakeGrad)"/>'
-        '<ellipse cx="1080" cy="700" rx="190" ry="18" fill="#FDE68A" opacity="0.16"/>'
-        '<ellipse cx="1050" cy="745" rx="130" ry="12" fill="#F59E0B" opacity="0.14"/>'
-        # Araucarias e Pinheiros da Serra (lado esquerdo)
+        '<ellipse cx="1080" cy="700" rx="190" ry="18" fill="#FDE68A" opacity="0.18"/>'
+        '<ellipse cx="1050" cy="745" rx="130" ry="12" fill="#F59E0B" opacity="0.15"/>'
         '<g transform="translate(120, 340)">'
         '<rect x="56" y="80" width="12" height="240" fill="#1C1917"/>'
         '<ellipse cx="62" cy="75" rx="68" ry="18" fill="#064E3B"/>'
@@ -111,7 +109,6 @@ def obter_fundo_gramado_uri():
         '<polygon points="45,0 10,190 80,190" fill="#052E16"/>'
         '<polygon points="45,45 4,230 86,230" fill="#064E3B"/>'
         '</g>'
-        # Portico Estilo Baviera / Enxaimel de Gramado (lado direito)
         '<g transform="translate(1130, 375)">'
         '<rect x="35" y="135" width="68" height="145" fill="#FEF3C7"/>'
         '<polygon points="22,135 69,62 116,135" fill="#78350F"/>'
@@ -127,7 +124,6 @@ def obter_fundo_gramado_uri():
         '<polygon points="88,155 159,112 230,155" fill="#92400E"/>'
         '<rect x="132" y="162" width="54" height="22" rx="4" fill="#FDE68A"/>'
         '</g>'
-        # Hortensias azuis e roxas nas margens do Lago Negro
         '<g transform="translate(160, 790)">'
         '<circle cx="30" cy="35" r="26" fill="#2563EB" opacity="0.88"/>'
         '<circle cx="58" cy="28" r="24" fill="#3B82F6" opacity="0.9"/>'
@@ -204,20 +200,143 @@ def formatar_cabecalho_dia_extrato(data_str):
     except Exception:
         return str(data_str)
 
+# --- GERADOR DE ANEL CIRCULAR ESTILO APPLE WATCH (SVG) ---
+def gerar_anel_apple_watch_svg(pct_real, responsavel="Ambos", tamanho=76, espessura=8, texto_centro=None):
+    pct_clamped = max(0.0, min(float(pct_real), 100.0))
+    raio = (tamanho - espessura) / 2.0
+    circunferencia = 2.0 * math.pi * raio
+    offset = circunferencia * (1.0 - (pct_clamped / 100.0))
+    centro = tamanho / 2.0
+
+    if responsavel == "Roberto":
+        c1, c2, trilha = "#38BDF8", "#1D4ED8", "rgba(56, 189, 248, 0.18)"
+    elif responsavel == "Nathalia":
+        c1, c2, trilha = "#E879F9", "#7C3AED", "rgba(192, 132, 252, 0.18)"
+    else:
+        c1, c2, trilha = "#FBBF24", "#D97706", "rgba(251, 191, 36, 0.20)"
+
+    if pct_real >= 100.0:
+        c1, c2 = "#34D399", "#059669"
+
+    grad_id = f"grad_{responsavel}_{int(pct_clamped*10)}_{tamanho}"
+    lbl_centro = texto_centro if texto_centro is not None else f"{int(round(pct_real))}%"
+
+    svg = (
+        f'<svg width="{tamanho}" height="{tamanho}" viewBox="0 0 {tamanho} {tamanho}" '
+        'xmlns="http://www.w3.org/2000/svg" style="display:block; flex-shrink:0;">'
+        '<defs>'
+        f'<linearGradient id="{grad_id}" x1="0%" y1="0%" x2="100%" y2="100%">'
+        f'<stop offset="0%" stop-color="{c1}"/>'
+        f'<stop offset="100%" stop-color="{c2}"/>'
+        '</linearGradient>'
+        '</defs>'
+        f'<circle cx="{centro}" cy="{centro}" r="{raio}" fill="none" stroke="{trilha}" stroke-width="{espessura}"/>'
+        f'<circle cx="{centro}" cy="{centro}" r="{raio}" fill="none" stroke="url(#{grad_id})" '
+        f'stroke-width="{espessura}" stroke-linecap="round" '
+        f'stroke-dasharray="{circunferencia:.2f}" stroke-dashoffset="{offset:.2f}" '
+        f'transform="rotate(-90 {centro} {centro})"/>'
+        f'<text x="{centro}" y="{centro + 4}" text-anchor="middle" '
+        f'font-family="Inter, sans-serif" font-size="{int(tamanho*0.21)}px" font-weight="800" fill="{c1}">'
+        f'{lbl_centro}</text>'
+        '</svg>'
+    )
+    return svg
+
+# --- DETECTOR AUTOMÁTICO DE ASSINATURAS & GASTOS FANTASMAS (ÚLTIMOS 90 DIAS) ---
+def detectar_assinaturas_fantasmas(df_lanc_all, df_contas_all, data_hoje):
+    if df_lanc_all.empty or "Data" not in df_lanc_all.columns:
+        return []
+
+    limite_90d = (data_hoje - timedelta(days=95)).strftime("%Y-%m-%d")
+    df_rec = df_lanc_all[
+        (df_lanc_all["Data"].astype(str).str.strip() >= limite_90d)
+        & (df_lanc_all["Tipo"].astype(str).str.strip() == "Despesa")
+    ].copy()
+
+    if df_rec.empty:
+        return []
+
+    # Ignora lançamentos já parcelados (ex: "TV (2/10)") ou baixas automáticas de contas fixas ("Pgto: ...")
+    df_rec = df_rec[
+        ~df_rec["Descricao"].astype(str).str.contains(r"\(\d+/\d+\)", regex=True, na=False)
+        & ~df_rec["Descricao"].astype(str).str.startswith("Pgto:", na=False)
+    ]
+
+    contas_cadastradas = []
+    if not df_contas_all.empty and "Conta" in df_contas_all.columns:
+        contas_cadastradas = [
+            re.sub(r"[^a-z0-9]", "", str(c).lower())
+            for c in df_contas_all["Conta"].tolist()
+            if str(c).strip()
+        ]
+
+    # Normaliza nome do estabelecimento para agrupar recorrências
+    def normalizar_estab(desc):
+        s = re.sub(r"\d+", "", str(desc).lower())
+        s = re.sub(r"[^a-zà-ú\s]", " ", s)
+        s = re.sub(r"\s+", " ", s).strip()
+        return s
+
+    df_rec["Chave_Estab"] = df_rec["Descricao"].apply(normalizar_estab)
+    df_rec = df_rec[df_rec["Chave_Estab"].str.len() >= 3]
+
+    alertas = []
+    for chave, grupo in df_rec.groupby("Chave_Estab"):
+        meses_distintos = grupo["Mes_Referencia"].astype(str).str.strip().nunique()
+        if meses_distintos < 2:
+            continue
+
+        # Verifica se já existe nas Contas Fixas
+        chave_compacta = chave.replace(" ", "")
+        ja_cadastrada = any(
+            (c_cad in chave_compacta or chave_compacta in c_cad)
+            for c_cad in contas_cadastradas
+            if len(c_cad) >= 3
+        )
+        if ja_cadastrada:
+            continue
+
+        grupo_ord = grupo.sort_values(by="Data", ascending=True)
+        valores = [float(v) for v in grupo_ord["Valor"].tolist()]
+        val_ant = valores[-2]
+        val_ult = valores[-1]
+        nome_exib = str(grupo_ord["Descricao"].iloc[-1]).strip()
+        resp_exib = str(grupo_ord["Responsavel"].iloc[-1]).strip()
+
+        if abs(val_ult - val_ant) <= 1.50:
+            motivo = f"Assinatura recorrente ({meses_distintos} meses seguidos) fora das Contas Fixas"
+            tipo_alerta = "Assinatura Não Mapeada"
+        elif val_ult > val_ant:
+            diff = val_ult - val_ant
+            motivo = f"Reajuste silencioso: subiu de {fmt_brl(val_ant)} para {fmt_brl(val_ult)} (+{fmt_brl(diff)})"
+            tipo_alerta = "Reajuste Detectado"
+        else:
+            motivo = f"Cobrança recorrente em {meses_distintos} meses distintos"
+            tipo_alerta = "Recorrência Detectada"
+
+        alertas.append({
+            "nome": nome_exib,
+            "valor": val_ult,
+            "meses": meses_distintos,
+            "responsavel": resp_exib,
+            "motivo": motivo,
+            "tipo": tipo_alerta
+        })
+
+    return sorted(alertas, key=lambda x: x["valor"], reverse=True)
+
 # --- PARSER DE FRASE NATURAL (SMART INPUT) ---
 def interpretar_frase_natural(frase, df_historico):
     texto = str(frase).strip()
     if not texto:
         return None
 
-    # Detecta parcelas (ex: 3x, 10x, 12x)
     parcelas = 1
     m_parc = re.search(r"\b(\d{1,2})\s*x\b", texto, flags=re.IGNORECASE)
     if m_parc:
         parcelas = max(1, min(int(m_parc.group(1)), 36))
         texto = re.sub(r"\b\d{1,2}\s*x\b", " ", texto, flags=re.IGNORECASE)
 
-    # Detecta forma de pagamento
     pagamento = "Conta Conjunta"
     t_low = texto.lower()
     if any(p in t_low for p in ["credito", "crédito", "cartao", "cartão"]):
@@ -230,12 +349,10 @@ def interpretar_frase_natural(frase, df_historico):
         pagamento = "Débito"
         texto = re.sub(r"\bd[eé]bito\b", " ", texto, flags=re.IGNORECASE)
 
-    # Detecta tipo (Receita ou Despesa)
     tipo = "Despesa"
     if any(p in t_low for p in ["receita", "salario", "salário", "ganhei", "reembolso", "rendimento"]):
         tipo = "Receita"
 
-    # Extrai valor numérico (ex: 180, 180,50, 1.250,00, R$ 90)
     valor = 0.0
     m_val = re.search(r"(?:r\$\s*)?(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})|\d+(?:[.,]\d{1,2})?)", texto, flags=re.IGNORECASE)
     if m_val:
@@ -256,7 +373,6 @@ def interpretar_frase_natural(frase, df_historico):
     else:
         descricao = descricao[0].upper() + descricao[1:]
 
-    # Inferência de categoria por histórico ou palavras-chave
     categoria = "Salário/Renda" if tipo == "Receita" else "Outros"
     if not df_historico.empty and len(descricao) >= 3:
         corresp = df_historico[
@@ -307,18 +423,15 @@ def extrair_dados_comprovante(uploaded_file):
         texto_ocr = pytesseract.image_to_string(img, lang="por")
         resultado["ocr_ativo"] = True
 
-        # Busca valor R$
         vals = re.findall(r"R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})", texto_ocr)
         if vals:
             nums = [float(v.replace(".", "").replace(",", ".")) for v in vals]
             resultado["valor"] = max(nums)
 
-        # Busca data DD/MM/AAAA
         m_dt = re.search(r"(\d{2})/(\d{2})/(20\d{2})", texto_ocr)
         if m_dt:
             resultado["data"] = datetime(int(m_dt.group(3)), int(m_dt.group(2)), int(m_dt.group(1))).date()
 
-        # Busca recebedor/estabelecimento
         for linha in texto_ocr.splitlines():
             l_clean = linha.strip()
             if any(k in l_clean.lower() for k in ["para ", "recebedor", "favorecido", "estabelecimento", "nome"]):
@@ -384,7 +497,6 @@ def obter_tema_usuario(usuario, dark=False):
             "nav_active": nav_act
         }
 
-    # MODO CLARO
     if usuario == "Roberto":
         return {
             "bg_grad": "linear-gradient(180deg, #F4F6F9 0%, #E2E8F0 100%)",
@@ -479,7 +591,7 @@ def obter_tema_usuario(usuario, dark=False):
 tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark_mode)
 
 # ==============================================================================
-# TELA DE LOGIN (PADRÃO PORTAL ESTRUTURADOS + CENÁRIO GRAMADO - RS)
+# TELA DE LOGIN (GRAMADO - RS + LUZES DE NATAL LUZ & NEBLINA DA SERRA)
 # ==============================================================================
 if st.session_state.usuario_logado is None:
     st.markdown(f"""
@@ -498,18 +610,69 @@ if st.session_state.usuario_logado is None:
         visibility: hidden !important;
     }}
 
+    @keyframes serraPan {{
+        0% {{ background-position: 48% 50%; }}
+        50% {{ background-position: 52% 48%; }}
+        100% {{ background-position: 48% 50%; }}
+    }}
+
+    @keyframes mistDrift {{
+        0% {{ transform: translateX(-6%) translateY(0px); opacity: 0.32; }}
+        50% {{ transform: translateX(6%) translateY(-8px); opacity: 0.55; }}
+        100% {{ transform: translateX(-6%) translateY(0px); opacity: 0.32; }}
+    }}
+
+    @keyframes natalFloat {{
+        0% {{ transform: translateY(0px) scale(0.85); opacity: 0.2; }}
+        50% {{ transform: translateY(-28px) scale(1.2); opacity: 0.95; }}
+        100% {{ transform: translateY(-56px) scale(0.85); opacity: 0.1; }}
+    }}
+
     .stApp {{
         background-image:
-            linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.62) 100%),
+            linear-gradient(180deg, rgba(9, 13, 22, 0.32) 0%, rgba(15, 23, 42, 0.65) 100%),
             url("{gramado_uri}") !important;
-        background-size: cover !important;
-        background-position: center center !important;
+        background-size: 108% 108% !important;
+        background-position: 50% 50% !important;
         background-repeat: no-repeat !important;
         background-attachment: fixed !important;
+        animation: serraPan 22s ease-in-out infinite !important;
         font-family: 'Inter', sans-serif;
     }}
 
+    .gramado-mist-layer {{
+        position: fixed;
+        bottom: -20px;
+        left: -10%;
+        width: 120%;
+        height: 36vh;
+        background: radial-gradient(ellipse at center, rgba(226, 232, 240, 0.28) 0%, rgba(148, 163, 184, 0.08) 55%, transparent 80%);
+        filter: blur(22px);
+        pointer-events: none;
+        z-index: 0;
+        animation: mistDrift 14s ease-in-out infinite;
+    }}
+
+    .natal-luz-particles {{
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+        overflow: hidden;
+    }}
+    .nl-spark {{
+        position: absolute;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: radial-gradient(circle, #FEF3C7 0%, #F59E0B 60%, transparent 100%);
+        box-shadow: 0 0 12px 3px rgba(251, 191, 36, 0.75);
+        animation: natalFloat 6s ease-in-out infinite;
+    }}
+
     .block-container {{
+        position: relative !important;
+        z-index: 2 !important;
         padding-top: 6vh !important;
         padding-bottom: 2rem !important;
         max-width: 440px !important;
@@ -546,6 +709,17 @@ if st.session_state.usuario_logado is None:
         margin-top: 6px !important;
     }}
     </style>
+    <div class="gramado-mist-layer"></div>
+    <div class="natal-luz-particles">
+        <span class="nl-spark" style="left:12%; top:72%; animation-delay:0.0s; animation-duration:5.5s;"></span>
+        <span class="nl-spark" style="left:22%; top:64%; animation-delay:1.2s; animation-duration:6.8s;"></span>
+        <span class="nl-spark" style="left:34%; top:78%; animation-delay:2.4s; animation-duration:5.9s;"></span>
+        <span class="nl-spark" style="left:66%; top:74%; animation-delay:0.8s; animation-duration:6.2s;"></span>
+        <span class="nl-spark" style="left:78%; top:62%; animation-delay:1.9s; animation-duration:5.4s;"></span>
+        <span class="nl-spark" style="left:86%; top:76%; animation-delay:3.1s; animation-duration:6.6s;"></span>
+        <span class="nl-spark" style="left:16%; top:46%; animation-delay:2.7s; animation-duration:7.1s;"></span>
+        <span class="nl-spark" style="left:82%; top:44%; animation-delay:0.5s; animation-duration:6.4s;"></span>
+    </div>
     """, unsafe_allow_html=True)
 
     with st.form("form_login"):
@@ -791,6 +965,30 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     font-weight: 800;
     white-space: nowrap;
     text-align: right;
+}}
+
+/* --- CARD DETECTOR DE ASSINATURAS & GASTOS FANTASMAS --- */
+.ghost-alert-card {{
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.96) 0%, rgba(253, 230, 138, 0.92) 100%);
+    border: 1.5px solid #F59E0B;
+    border-left: 6px solid #D97706;
+    border-radius: 20px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    color: #451A03;
+    box-shadow: 0 8px 22px rgba(217, 119, 6, 0.16);
+}}
+.ghost-item-row {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px dashed rgba(180, 83, 9, 0.25);
+    gap: 10px;
+}}
+.ghost-item-row:last-child {{
+    border-bottom: none;
+    padding-bottom: 0;
 }}
 
 /* --- CARTÃO DE CRÉDITO FÍSICO METÁLICO --- */
@@ -1332,6 +1530,9 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
         st.cache_data.clear()
         st.rerun()
 
+# Executa detector de assinaturas e gastos fantasmas nos últimos 90 dias
+alertas_fantasmas = detectar_assinaturas_fantasmas(df_lanc, df_contas, hoje)
+
 # --- CABEÇALHO COM DARK MODE + PRIVACIDADE + MONOGRAMA N|R ---
 h_col1, h_col_dark, h_col_priv, h_col2 = st.columns([4.0, 0.5, 0.5, 1])
 with h_col1:
@@ -1457,7 +1658,6 @@ pct_visual_dia = min(max(pct_real_dia, 10.0), 100.0) if despesas_dia > 0 else 0.
 estourou_dia = (orcamento_total > 0) and (despesas_dia > cota_diaria_total)
 estourou_mes = (orcamento_total > 0) and (despesas_mes > orcamento_total)
 
-# Checa conquista de 7 dias seguidos dentro da cota média diária
 semana_na_meta = False
 if orcamento_total > 0 and filtro_mes == mes_atual and not df_lanc.empty:
     cota_media_base = orcamento_total / dias_no_mes
@@ -1574,11 +1774,35 @@ if st.session_state.pagina_atual == "Início":
     st.markdown(html_inicio, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 2: CONTAS FIXAS
+# PÁGINA 2: CONTAS FIXAS + DETECTOR DE ASSINATURAS FANTASMAS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Contas":
     st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Contas Fixas (Duplo clique para baixar)</div>', unsafe_allow_html=True)
+
+    # --- ALERTA DO DETECTOR AUTOMÁTICO DE ASSINATURAS & GASTOS FANTASMAS ---
+    if alertas_fantasmas:
+        html_ghost = (
+            '<div class="ghost-alert-card">'
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">'
+            '<span style="font-size:11.5px; font-weight:900; letter-spacing:0.6px; color:#B45309;">'
+            f'👻 DETECTOR DE ASSINATURAS & GASTOS FANTASMAS ({len(alertas_fantasmas)})</span>'
+            '<span style="font-size:10.5px; font-weight:700; color:#78350F;">Últimos 90 dias</span>'
+            '</div>'
+        )
+        for al in alertas_fantasmas[:4]:
+            html_ghost += (
+                '<div class="ghost-item-row">'
+                '<div>'
+                f'<div style="font-size:13.5px; font-weight:800; color:#451A03;">{al["nome"]} '
+                f'<span style="font-size:10px; background:#FDE68A; padding:2px 6px; border-radius:999px;">{al["tipo"]}</span></div>'
+                f'<div style="font-size:11px; color:#78350F;">{al["motivo"]} • {al["responsavel"]}</div>'
+                '</div>'
+                f'<div style="font-size:14px; font-weight:900; color:#B45309; white-space:nowrap;">{fmt_brl(al["valor"])}/mês</div>'
+                '</div>'
+            )
+        html_ghost += '</div>'
+        st.markdown(html_ghost, unsafe_allow_html=True)
 
     c_add, c_edit = st.columns(2)
     with c_add:
@@ -1736,7 +1960,6 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('<div class="section-kicker">REGISTRO INTELIGENTE</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Novo Lançamento</div>', unsafe_allow_html=True)
 
-    # --- 1. LANÇAMENTO POR FRASE NATURAL (SMART INPUT) ---
     st.markdown('<div class="white-card">', unsafe_allow_html=True)
     st.markdown(f'<div style="font-size:12px; font-weight:800; color:{tema["primaria"]}; margin-bottom:6px;">✨ LANÇAMENTO POR FRASE NATURAL (1 TOQUE)</div>', unsafe_allow_html=True)
     with st.form("form_smart_input", clear_on_submit=True):
@@ -1803,7 +2026,6 @@ elif st.session_state.pagina_atual == "Lançar":
                 st.rerun()
     st.markdown('</div>', unsafe_allow_html=True)
 
-    # --- 2. LEITURA DE COMPROVANTE PIX / NOTA FISCAL (OCR) ---
     with st.expander("📸 Ler Comprovante Pix / Nota Fiscal por Foto ou Print"):
         arq_comp = st.file_uploader(
             "Envie uma foto ou print do comprovante",
@@ -1824,7 +2046,6 @@ elif st.session_state.pagina_atual == "Lançar":
                 st.session_state.atalho_data = dados_ocr["data"]
                 st.rerun()
 
-    # --- 3. FORMULÁRIO COMPLETO ---
     if "atalho_desc" not in st.session_state:
         st.session_state.atalho_desc = ""
     if "atalho_val" not in st.session_state:
@@ -1963,13 +2184,12 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 4: EXTRATO BANCÁRIO, BALANÇO REAL & IMPORTAÇÃO CSV/OFX
+# PÁGINA 4: EXTRATO BANCÁRIO, BALANÇO REAL, ASSINATURAS & IMPORTAÇÃO CSV/OFX
 # ==============================================================================
 elif st.session_state.pagina_atual == "Extrato":
     st.markdown('<div class="section-kicker">EXTRATO DA CONTA</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Balanço Real e Movimentações</div>', unsafe_allow_html=True)
 
-    # --- VISÃO DE FECHAMENTO & BALANÇO REAL DO MÊS + COMPARATIVO MÊS ANTERIOR ---
     receitas_mes_total = (
         float(df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Receita"]["Valor"].sum())
         if not df_l_mes.empty
@@ -2028,7 +2248,16 @@ elif st.session_state.pagina_atual == "Extrato":
     )
     st.markdown(html_balanco, unsafe_allow_html=True)
 
-    # --- IMPORTAÇÃO AUTOMÁTICA DE FATURA CSV / OFX DO BANCO ---
+    # --- ALERTA DO DETECTOR DE ASSINATURAS FANTASMAS NO EXTRATO ---
+    if alertas_fantasmas:
+        with st.expander(f"👻 {len(alertas_fantasmas)} Assinaturas / Gastos Fantasmas Detectados nos Últimos 90 Dias"):
+            for al in alertas_fantasmas:
+                st.markdown(
+                    f"**{al['nome']}** — {fmt_brl(al['valor'])}/mês ({al['responsavel']})  \n"
+                    f"<span style='font-size:12px; color:#D97706;'>{al['motivo']}</span>",
+                    unsafe_allow_html=True
+                )
+
     with st.expander("📥 Importar Fatura CSV / OFX do Banco (Conciliação em Lote)"):
         arq_fatura = st.file_uploader(
             "Suba o arquivo .csv ou .ofx exportado do Nubank, Itaú, BTG ou Inter",
@@ -2119,7 +2348,6 @@ elif st.session_state.pagina_atual == "Extrato":
                 time.sleep(0.7)
                 st.rerun()
 
-    # --- BUSCA POR TEXTO E FILTROS DE CATEGORIA / PAGAMENTO ---
     df_l_exibir = df_l_filt.copy()
     if not df_l_exibir.empty:
         b_col1, b_col2, b_col3 = st.columns([2, 1.3, 1.3])
@@ -2138,7 +2366,6 @@ elif st.session_state.pagina_atual == "Extrato":
         if pag_ext_sel != "Todas":
             df_l_exibir = df_l_exibir[df_l_exibir["Forma_Pagamento"].astype(str) == pag_ext_sel]
 
-    # --- PAINEL DE EDIÇÃO E EXCLUSÃO ---
     if not df_l_exibir.empty:
         with st.expander("✏️ Editar ou Excluir Lançamento"):
             df_l_ord_edit = df_l_exibir.sort_values(by="Data", ascending=False)
@@ -2288,7 +2515,6 @@ elif st.session_state.pagina_atual == "Extrato":
                         else:
                             st.rerun()
 
-    # --- EXTRATO BANCÁRIO AGRUPADO POR DIA (SEM GRÁFICO) ---
     if df_l_exibir.empty:
         st.markdown('<div class="white-card">Nenhuma movimentação encontrada para este filtro.</div>', unsafe_allow_html=True)
     else:
@@ -2331,11 +2557,65 @@ elif st.session_state.pagina_atual == "Extrato":
             st.markdown(html_dia_bloco, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 5: CARTÕES FÍSICOS, SIMULADOR PARCELADO, ORÇAMENTOS & METAS
+# PÁGINA 5: CARTÕES FÍSICOS, ANÉIS APPLE WATCH, SIMULADOR & ORÇAMENTOS
 # ==============================================================================
 elif st.session_state.pagina_atual == "Metas":
     st.markdown('<div class="section-kicker">PLANEJAMENTO & PATRIMÔNIO</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Cartões, Simulador & Metas</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Cartões, Anéis de Metas & Orçamentos</div>', unsafe_allow_html=True)
+
+    # --- PAINEL DE ANÉIS CONCÊNTRICOS ESTILO APPLE WATCH (ORÇAMENTO + RESERVAS) ---
+    reservas_df = (
+        df_metas[df_metas["Tipo"].astype(str).str.strip() != "Cartão de Crédito"]
+        if not df_metas.empty
+        else pd.DataFrame()
+    )
+    tot_meta_res = float(reservas_df["Limite_ou_Meta"].sum()) if not reservas_df.empty else 0.0
+    tot_atual_res = float(reservas_df["Valor_Atual"].sum()) if not reservas_df.empty else 0.0
+    pct_res_geral = min((tot_atual_res / tot_meta_res) * 100, 100.0) if tot_meta_res > 0 else 0.0
+    pct_orc_anel = min(pct_real_mes, 100.0)
+
+    r_ext, r_int = 46.0, 32.0
+    c_ext, c_int = 2 * math.pi * r_ext, 2 * math.pi * r_int
+    off_ext = c_ext * (1.0 - (pct_orc_anel / 100.0))
+    off_int = c_int * (1.0 - (pct_res_geral / 100.0))
+
+    svg_concentric = (
+        '<svg width="114" height="114" viewBox="0 0 114 114" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">'
+        '<defs>'
+        '<linearGradient id="ringRob" x1="0%" y1="0%" x2="100%" y2="100%">'
+        '<stop offset="0%" stop-color="#38BDF8"/><stop offset="100%" stop-color="#1D4ED8"/>'
+        '</linearGradient>'
+        '<linearGradient id="ringNat" x1="0%" y1="0%" x2="100%" y2="100%">'
+        '<stop offset="0%" stop-color="#E879F9"/><stop offset="100%" stop-color="#7C3AED"/>'
+        '</linearGradient>'
+        '</defs>'
+        f'<circle cx="57" cy="57" r="{r_ext}" fill="none" stroke="rgba(56,189,248,0.18)" stroke-width="10"/>'
+        f'<circle cx="57" cy="57" r="{r_ext}" fill="none" stroke="url(#ringRob)" stroke-width="10" stroke-linecap="round" '
+        f'stroke-dasharray="{c_ext:.2f}" stroke-dashoffset="{off_ext:.2f}" transform="rotate(-90 57 57)"/>'
+        f'<circle cx="57" cy="57" r="{r_int}" fill="none" stroke="rgba(232,121,249,0.18)" stroke-width="10"/>'
+        f'<circle cx="57" cy="57" r="{r_int}" fill="none" stroke="url(#ringNat)" stroke-width="10" stroke-linecap="round" '
+        f'stroke-dasharray="{c_int:.2f}" stroke-dashoffset="{off_int:.2f}" transform="rotate(-90 57 57)"/>'
+        '</svg>'
+    )
+
+    html_rings_hero = (
+        '<div class="white-card" style="display:flex; align-items:center; justify-content:space-between; gap:16px; padding:18px 20px;">'
+        f'{svg_concentric}'
+        '<div style="flex:1 1 auto; min-width:0;">'
+        f'<div style="font-size:11px; font-weight:800; letter-spacing:0.8px; color:{tema["kicker"]}; margin-bottom:8px;">'
+        'ANÉIS DE PERFORMANCE DO CASAL</div>'
+        '<div style="margin-bottom:8px;">'
+        '<div style="font-size:12px; font-weight:700; color:#38BDF8;">● Orçamento Mensal Utilizado</div>'
+        f'<div style="font-size:14px; font-weight:800;">{fmt_brl(despesas_mes)} / {fmt_brl(orcamento_total)} ({pct_real_mes:.0f}%)</div>'
+        '</div>'
+        '<div>'
+        '<div style="font-size:12px; font-weight:700; color:#C084FC;">● Reservas Patrimoniais Acumuladas</div>'
+        f'<div style="font-size:14px; font-weight:800;">{fmt_brl(tot_atual_res)} / {fmt_brl(tot_meta_res)} ({pct_res_geral:.0f}%)</div>'
+        '</div>'
+        '</div>'
+        '</div>'
+    )
+    st.markdown(html_rings_hero, unsafe_allow_html=True)
 
     # --- RESUMO DE COMPROMETIMENTO FUTURO COM PARCELAS ---
     df_futuro = pd.DataFrame()
@@ -2428,13 +2708,14 @@ elif st.session_state.pagina_atual == "Metas":
                         st.cache_data.clear()
                         st.rerun()
 
-    # --- CARTÕES DE CRÉDITO COM VISUAL DE CARTÃO FÍSICO + METAS DE RESERVA ---
+    # --- CARTÕES DE CRÉDITO FÍSICOS + METAS COM ANÉIS APPLE WATCH ---
     if not df_metas.empty:
         st.markdown('<div class="section-kicker">CARTÕES DE CRÉDITO & RESERVAS</div>', unsafe_allow_html=True)
         for idx_m, row in df_metas.iterrows():
             limite = float(row["Limite_ou_Meta"])
             atual = float(row["Valor_Atual"])
             pct = min(atual / limite, 1.0) if limite > 0 else 0.0
+            pct_100 = (atual / limite) * 100 if limite > 0 else 0.0
             tipo_item = str(row["Tipo"]).strip()
             resp_item = str(row["Responsavel"]).strip()
             obs_item = str(row.get("Observacao", "")).strip()
@@ -2483,22 +2764,25 @@ elif st.session_state.pagina_atual == "Metas":
                 )
                 st.markdown(html_cc, unsafe_allow_html=True)
             else:
-                obs_html = f'<div style="font-size:11px; color:{tema["text_muted"]}; margin-top:2px;">{obs_item}</div>' if obs_item else ""
+                anel_meta_svg = gerar_anel_apple_watch_svg(pct_100, responsavel=resp_item, tamanho=74, espessura=8)
+                obs_html = f'<div style="font-size:11px; color:{tema["text_muted"]}; margin-top:3px;">{obs_item}</div>' if obs_item else ""
                 selo_100 = ' <span style="font-size:11px; font-weight:800; color:#10B981;">🎉 100% CONCLUÍDA!</span>' if pct >= 1.0 else ""
                 html_meta = (
-                    '<div class="white-card" style="margin-bottom:8px;">'
-                    '<div style="display:flex; justify-content:space-between; align-items:center;">'
-                    f'<div><strong style="font-size:16px;">🎯 {row["Item"]}</strong>{selo_100}</div>'
+                    '<div class="white-card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:8px;">'
+                    f'{anel_meta_svg}'
+                    '<div style="flex:1 1 auto; min-width:0;">'
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
+                    f'<div><strong style="font-size:15.5px;">{row["Item"]}</strong>{selo_100}</div>'
                     f'<span class="tag-theme">{resp_item}</span>'
                     '</div>'
-                    '<div style="font-size:14px; margin-top:6px;">'
-                    f'<strong style="color:{tema["primaria"]};">{fmt_brl(atual)}</strong> de {fmt_brl(limite)} ({pct*100:.0f}%)'
+                    '<div style="font-size:14px; margin-top:5px;">'
+                    f'<strong style="color:{tema["primaria"]};">{fmt_brl(atual)}</strong> de {fmt_brl(limite)}'
                     '</div>'
                     f'{obs_html}'
                     '</div>'
+                    '</div>'
                 )
                 st.markdown(html_meta, unsafe_allow_html=True)
-                st.progress(pct)
 
                 aguardando_ap = (st.session_state.confirmar_id == f"aporte_{idx_m}")
                 lbl_ap = (
@@ -2542,9 +2826,9 @@ elif st.session_state.pagina_atual == "Metas":
                     else:
                         st.rerun()
 
-    # --- ORÇAMENTOS POR CATEGORIA COM RITMO INTELIGENTE ---
+    # --- ORÇAMENTOS POR CATEGORIA COM ANÉIS CIRCULARES APPLE WATCH ---
     if not df_orc.empty:
-        st.markdown('<div class="section-kicker">ORÇAMENTOS & RITMO DE GASTO</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-kicker">ORÇAMENTOS POR CATEGORIA (ANÉIS DE CONSUMO)</div>', unsafe_allow_html=True)
         gastos_por_cat = (
             df_l_mes[df_l_mes["Tipo"] == "Despesa"].groupby("Categoria")["Valor"].sum().to_dict()
             if not df_l_mes.empty
@@ -2557,8 +2841,11 @@ elif st.session_state.pagina_atual == "Metas":
             lim_cat = float(r_orc["Orcamento_Mensal"])
             gasto_cat = float(gastos_por_cat.get(cat_nome, 0.0))
             livre_cat = lim_cat - gasto_cat
-            pct_cat = min(gasto_cat / lim_cat, 1.0) if lim_cat > 0 else 0.0
+            pct_cat_100 = (gasto_cat / lim_cat) * 100 if lim_cat > 0 else 0.0
             cor_livre = "#10B981" if livre_cat >= 0 else "#DC2626"
+            resp_cat = str(r_orc.get("Responsavel", usuario_atual)).strip()
+            if resp_cat not in ["Roberto", "Nathalia"]:
+                resp_cat = usuario_atual
 
             selo_ritmo = ""
             if lim_cat > 0 and gasto_cat > 0 and filtro_mes == mes_atual:
@@ -2569,17 +2856,21 @@ elif st.session_state.pagina_atual == "Metas":
                 else:
                     selo_ritmo = '<span style="font-size:10px; font-weight:700; color:#10B981;">✅ Ritmo saudável</span>'
 
+            anel_cat_svg = gerar_anel_apple_watch_svg(pct_cat_100, responsavel=resp_cat, tamanho=60, espessura=7)
+
             html_orc = (
-                '<div class="white-card" style="padding:14px 18px; margin-bottom:8px;">'
-                '<div style="display:flex; justify-content:space-between; align-items:center;">'
-                f'<div><strong>{cat_nome}</strong>  {selo_ritmo}</div>'
-                f'<span style="font-size:13px; font-weight:700; color:{cor_livre};">Livre: {fmt_brl(livre_cat)}</span>'
+                '<div class="white-card" style="display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 16px; margin-bottom:10px;">'
+                f'{anel_cat_svg}'
+                '<div style="flex:1 1 auto; min-width:0;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
+                f'<div><strong style="font-size:14.5px;">{cat_nome}</strong>  {selo_ritmo}</div>'
+                f'<span style="font-size:12.5px; font-weight:700; color:{cor_livre};">Livre: {fmt_brl(livre_cat)}</span>'
                 '</div>'
-                f'<div style="font-size:12px; color:{tema["text_muted"]};">Gasto {fmt_brl(gasto_cat)} de {fmt_brl(lim_cat)}</div>'
+                f'<div style="font-size:12px; color:{tema["text_muted"]}; margin-top:4px;">Gasto {fmt_brl(gasto_cat)} de {fmt_brl(lim_cat)}</div>'
+                '</div>'
                 '</div>'
             )
             st.markdown(html_orc, unsafe_allow_html=True)
-            st.progress(pct_cat)
 
     st.write("")
     if not df_l_mes.empty:
