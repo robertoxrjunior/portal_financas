@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import gspread
 from google.oauth2.service_account import Credentials
@@ -30,7 +31,7 @@ def obter_logo_data_uri():
             return f"data:image/{ext};base64,{b64}"
 
     svg_str = (
-        '<svg width="200" height="200" viewBox="0 0 200 200" '
+        '<svg width="512" height="512" viewBox="0 0 200 200" '
         'xmlns="http://www.w3.org/2000/svg">'
         '<circle cx="100" cy="100" r="96" fill="#FFFFFF" '
         'stroke="#B88928" stroke-width="3"/>'
@@ -143,6 +144,74 @@ def obter_fundo_gramado_uri():
 logo_uri = obter_logo_data_uri()
 gramado_uri = obter_fundo_gramado_uri()
 
+# --- INJEÇÃO PWA (TELA CHEIA APPLE / ANDROID + ÍCONE N|R PERSONALIZADO) ---
+def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#0b3b60"):
+    manifest_obj = {
+        "name": "Portal Finanças N & R",
+        "short_name": "Finanças N&R",
+        "start_url": ".",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": theme_hex,
+        "theme_color": theme_hex,
+        "icons": [
+            {
+                "src": icon_data_uri,
+                "sizes": "512x512",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    }
+    manifest_b64 = base64.b64encode(json.dumps(manifest_obj).encode("utf-8")).decode("utf-8")
+    manifest_href = f"data:application/manifest+json;base64,{manifest_b64}"
+
+    components.html(
+        f"""
+        <script>
+        (function() {{
+            const doc = window.parent.document;
+            const head = doc.head;
+            if (!head) return;
+
+            function setMeta(name, content) {{
+                let tag = head.querySelector('meta[name="' + name + '"]');
+                if (!tag) {{
+                    tag = doc.createElement('meta');
+                    tag.setAttribute('name', name);
+                    head.appendChild(tag);
+                }}
+                tag.setAttribute('content', content);
+            }}
+
+            function setLink(rel, href, sizes) {{
+                let link = head.querySelector('link[rel="' + rel + '"]');
+                if (!link) {{
+                    link = doc.createElement('link');
+                    link.setAttribute('rel', rel);
+                    head.appendChild(link);
+                }}
+                link.setAttribute('href', href);
+                if (sizes) link.setAttribute('sizes', sizes);
+            }}
+
+            setMeta('apple-mobile-web-app-capable', 'yes');
+            setMeta('mobile-web-app-capable', 'yes');
+            setMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+            setMeta('apple-mobile-web-app-title', 'Finanças N&R');
+            setMeta('application-name', 'Finanças N&R');
+            setMeta('theme-color', '{theme_hex}');
+
+            setLink('apple-touch-icon', '{icon_data_uri}', '512x512');
+            setLink('icon', '{icon_data_uri}', '512x512');
+            setLink('manifest', '{manifest_href}');
+        }})();
+        </script>
+        """,
+        height=0,
+        width=0
+    )
+
 # --- ESTADOS INICIAIS ---
 if "usuario_logado" not in st.session_state:
     st.session_state.usuario_logado = None
@@ -176,6 +245,13 @@ def saudacao_por_horario(hora):
     elif 12 <= hora < 18:
         return "Boa tarde"
     return "Boa noite"
+
+def periodo_do_dia(hora):
+    if 5 <= hora < 12:
+        return "manha"
+    elif 12 <= hora < 18:
+        return "tarde"
+    return "noite"
 
 def icone_categoria(categoria, tipo):
     if str(tipo).strip() == "Receita":
@@ -447,8 +523,10 @@ def extrair_dados_comprovante(uploaded_file):
         pass
     return resultado
 
-# --- DEFINIÇÃO DA PALETA DE CORES (CLARO + DARK MODE OLED) ---
-def obter_tema_usuario(usuario, dark=False):
+# --- DEFINIÇÃO DA PALETA DE CORES (VIDRO FOSCO + GRADIENTES DINÂMICOS POR PERÍODO DO DIA + DARK OLED) ---
+def obter_tema_usuario(usuario, dark=False, hora_atual=12):
+    periodo = periodo_do_dia(hora_atual)
+
     if dark:
         if usuario == "Nathalia":
             prim = "#A78BFA"
@@ -472,113 +550,143 @@ def obter_tema_usuario(usuario, dark=False):
             nav_act = "rgba(37, 99, 235, 0.92)"
 
         return {
-            "bg_grad": "linear-gradient(180deg, #090D16 0%, #0F172A 100%)",
+            "bg_grad": "radial-gradient(circle at 15% 10%, #1E293B 0%, #090D16 55%, #050811 100%)",
             "text_main": "#F8FAFC",
             "text_muted": "#CBD5E1",
-            "card_bg": "rgba(30, 41, 59, 0.92)",
-            "card_border": "rgba(148, 163, 184, 0.24)",
+            "card_bg": "rgba(30, 41, 59, 0.78)",
+            "card_border": "rgba(148, 163, 184, 0.26)",
             "row_border": "rgba(148, 163, 184, 0.14)",
             "kicker": prim,
             "date_color": "#CBD5E1",
             "hero_dia": h_dia,
             "hero_mes": h_mes,
-            "hero_shadow": "rgba(0, 0, 0, 0.50)",
-            "water_border": "rgba(148, 163, 184, 0.24)",
-            "water_shadow": "rgba(0, 0, 0, 0.40)",
+            "hero_shadow": "rgba(0, 0, 0, 0.52)",
+            "water_border": "rgba(148, 163, 184, 0.26)",
+            "water_shadow": "rgba(0, 0, 0, 0.42)",
             "water_grad": w_grad,
             "wave_color": wave,
-            "water_footer_bg": "rgba(15, 23, 42, 0.92)",
+            "water_footer_bg": "rgba(15, 23, 42, 0.88)",
             "water_footer_text": "#F8FAFC",
             "primaria": prim,
             "escura": esc,
             "tag_bg": tag_bg,
             "tag_text": tag_txt,
-            "btn_bg": "rgba(30, 41, 59, 0.95)",
+            "btn_bg": "rgba(30, 41, 59, 0.88)",
             "btn_border": "rgba(148, 163, 184, 0.32)",
-            "btn_hover_bg": "rgba(51, 65, 85, 0.98)",
-            "nav_bg": "rgba(15, 23, 42, 0.86)",
+            "btn_hover_bg": "rgba(51, 65, 85, 0.96)",
+            "nav_bg": "rgba(15, 23, 42, 0.82)",
             "nav_border": "rgba(148, 163, 184, 0.28)",
-            "nav_active": nav_act
+            "nav_active": nav_act,
+            "theme_hex": "#090D16"
         }
 
+    # --- TEMA CLARO COM VIDRO FOSCO E GRADIENTE DINÂMICO POR PERÍODO DO DIA ---
     if usuario == "Roberto":
+        if periodo == "manha":
+            bg_dyn = "radial-gradient(circle at 12% 0%, #E0F2FE 0%, #F4F7FB 50%, #E2E8F0 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #2563EB 0%, #0b3b60 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #0b3b60 0%, #0F172A 100%)"
+        elif periodo == "tarde":
+            bg_dyn = "radial-gradient(circle at 85% 5%, #DBEAFE 0%, #F1F5F9 52%, #E2E8F0 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #164e80 0%, #0b3b60 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #0b3b60 0%, #071d36 100%)"
+        else:
+            bg_dyn = "radial-gradient(circle at 50% 0%, #CBD5E1 0%, #E2E8F0 52%, #CBD5E1 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #0b3b60 0%, #071d36 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #071d36 0%, #030B17 100%)"
+
         return {
-            "bg_grad": "linear-gradient(180deg, #F4F6F9 0%, #E2E8F0 100%)",
+            "bg_grad": bg_dyn,
             "text_main": "#0F172A",
             "text_muted": "#475569",
-            "card_bg": "#FFFFFF",
-            "card_border": "rgba(11, 59, 96, 0.22)",
-            "row_border": "#E2E8F0",
+            "card_bg": "rgba(255, 255, 255, 0.78)",
+            "card_border": "rgba(255, 255, 255, 0.92)",
+            "row_border": "rgba(203, 213, 225, 0.65)",
             "kicker": "#0b3b60",
             "date_color": "#334155",
-            "hero_dia": "linear-gradient(135deg, #164e80 0%, #0b3b60 100%)",
-            "hero_mes": "linear-gradient(135deg, #0b3b60 0%, #071d36 100%)",
-            "hero_shadow": "rgba(7, 29, 54, 0.26)",
-            "water_border": "rgba(11, 59, 96, 0.22)",
+            "hero_dia": h_dia_dyn,
+            "hero_mes": h_mes_dyn,
+            "hero_shadow": "rgba(7, 29, 54, 0.24)",
+            "water_border": "rgba(255, 255, 255, 0.92)",
             "water_shadow": "rgba(7, 29, 54, 0.10)",
             "water_grad": "linear-gradient(180deg, rgba(59, 130, 246, 0.68) 0%, rgba(11, 59, 96, 0.92) 100%)",
             "wave_color": "#60A5FA",
-            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_bg": "rgba(255, 255, 255, 0.90)",
             "water_footer_text": "#0F172A",
             "primaria": "#0b3b60",
             "escura": "#071d36",
             "tag_bg": "#E0E7FF",
             "tag_text": "#0b3b60",
-            "btn_bg": "#FFFFFF",
+            "btn_bg": "rgba(255, 255, 255, 0.88)",
             "btn_border": "#CBD5E1",
             "btn_hover_bg": "#E2E8F0",
-            "nav_bg": "rgba(255, 255, 255, 0.82)",
+            "nav_bg": "rgba(255, 255, 255, 0.78)",
             "nav_border": "rgba(11, 59, 96, 0.18)",
-            "nav_active": "rgba(11, 59, 96, 0.94)"
+            "nav_active": "rgba(11, 59, 96, 0.94)",
+            "theme_hex": "#0b3b60"
         }
     elif usuario == "Nathalia":
+        if periodo == "manha":
+            bg_dyn = "radial-gradient(circle at 15% 0%, #FCE7F3 0%, #F8F5FF 50%, #EDE9FE 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #A855F7 0%, #7C3AED 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)"
+        elif periodo == "tarde":
+            bg_dyn = "radial-gradient(circle at 85% 5%, #F3E8FF 0%, #F6F4FA 52%, #EDE9FE 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #9333EA 0%, #6D28D9 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)"
+        else:
+            bg_dyn = "radial-gradient(circle at 50% 0%, #DDD6FE 0%, #EDE9FE 52%, #DDD6FE 100%)"
+            h_dia_dyn = "linear-gradient(135deg, #6D28D9 0%, #4C1D95 100%)"
+            h_mes_dyn = "linear-gradient(135deg, #4C1D95 0%, #2E1065 100%)"
+
         return {
-            "bg_grad": "linear-gradient(180deg, #F6F4FA 0%, #EDE9FE 100%)",
+            "bg_grad": bg_dyn,
             "text_main": "#1E1B4B",
             "text_muted": "#5B21B6",
-            "card_bg": "#FFFFFF",
-            "card_border": "rgba(124, 58, 237, 0.22)",
-            "row_border": "#EDE9FE",
+            "card_bg": "rgba(255, 255, 255, 0.78)",
+            "card_border": "rgba(255, 255, 255, 0.92)",
+            "row_border": "rgba(221, 214, 254, 0.70)",
             "kicker": "#6D28D9",
             "date_color": "#5B21B6",
-            "hero_dia": "linear-gradient(135deg, #9333EA 0%, #6D28D9 100%)",
-            "hero_mes": "linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)",
-            "hero_shadow": "rgba(109, 40, 217, 0.25)",
-            "water_border": "rgba(124, 58, 237, 0.22)",
+            "hero_dia": h_dia_dyn,
+            "hero_mes": h_mes_dyn,
+            "hero_shadow": "rgba(109, 40, 217, 0.24)",
+            "water_border": "rgba(255, 255, 255, 0.92)",
             "water_shadow": "rgba(109, 40, 217, 0.10)",
             "water_grad": "linear-gradient(180deg, rgba(196, 181, 253, 0.78) 0%, rgba(124, 58, 237, 0.92) 100%)",
             "wave_color": "#C4B5FD",
-            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_bg": "rgba(255, 255, 255, 0.90)",
             "water_footer_text": "#1E1B4B",
             "primaria": "#6D28D9",
             "escura": "#4C1D95",
             "tag_bg": "#EDE9FE",
             "tag_text": "#5B21B6",
-            "btn_bg": "#FFFFFF",
+            "btn_bg": "rgba(255, 255, 255, 0.88)",
             "btn_border": "#DDD6FE",
             "btn_hover_bg": "#EDE9FE",
-            "nav_bg": "rgba(255, 255, 255, 0.82)",
+            "nav_bg": "rgba(255, 255, 255, 0.78)",
             "nav_border": "rgba(124, 58, 237, 0.18)",
-            "nav_active": "rgba(109, 40, 217, 0.94)"
+            "nav_active": "rgba(109, 40, 217, 0.94)",
+            "theme_hex": "#6D28D9"
         }
     else:
         return {
             "bg_grad": "linear-gradient(180deg, #F8F7F4 0%, #EFECE6 100%)",
             "text_main": "#1F1B24",
             "text_muted": "#57534E",
-            "card_bg": "#FFFFFF",
-            "card_border": "rgba(184, 137, 40, 0.22)",
+            "card_bg": "rgba(255, 255, 255, 0.82)",
+            "card_border": "rgba(255, 255, 255, 0.92)",
             "row_border": "#F5F5F4",
             "kicker": "#9A7420",
             "date_color": "#57534E",
             "hero_dia": "linear-gradient(135deg, #C59B27 0%, #9A7420 100%)",
             "hero_mes": "linear-gradient(135deg, #9A7420 0%, #715314 100%)",
             "hero_shadow": "rgba(154, 116, 32, 0.24)",
-            "water_border": "rgba(184, 137, 40, 0.22)",
+            "water_border": "rgba(255, 255, 255, 0.92)",
             "water_shadow": "rgba(154, 116, 32, 0.10)",
             "water_grad": "linear-gradient(180deg, rgba(212, 175, 55, 0.72) 0%, rgba(154, 116, 32, 0.90) 100%)",
             "wave_color": "#E5C158",
-            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_bg": "rgba(255, 255, 255, 0.92)",
             "water_footer_text": "#1F1B24",
             "primaria": "#9A7420",
             "escura": "#715314",
@@ -589,10 +697,13 @@ def obter_tema_usuario(usuario, dark=False):
             "btn_hover_bg": "#FEF3C7",
             "nav_bg": "rgba(255, 255, 255, 0.82)",
             "nav_border": "rgba(184, 137, 40, 0.18)",
-            "nav_active": "rgba(154, 116, 32, 0.94)"
+            "nav_active": "rgba(154, 116, 32, 0.94)",
+            "theme_hex": "#9A7420"
         }
 
-tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark_mode)
+hoje = datetime.now()
+tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark_mode, hoje.hour)
+injetar_pwa_fullscreen(logo_uri, tema["theme_hex"])
 
 # ==============================================================================
 # TELA DE ACESSO / SENHA (GRAMADO - RS + SELETOR DE USUÁRIO NÍTIDO)
@@ -699,7 +810,6 @@ if st.session_state.usuario_logado is None:
         font-size: 13px !important;
     }}
 
-    /* Seletor horizontal de usuário (evita barra azul do BaseWeb cobrindo o nome) */
     div[data-testid="stForm"] div[role="radiogroup"] {{
         display: flex !important;
         flex-direction: row !important;
@@ -744,7 +854,6 @@ if st.session_state.usuario_logado is None:
         font-weight: 900 !important;
     }}
 
-    /* Campo de Senha com Alto Contraste */
     div[data-testid="stForm"] div[data-baseweb="input"] > div {{
         background-color: #FFFFFF !important;
         border: 1.5px solid #94A3B8 !important;
@@ -824,7 +933,7 @@ if st.session_state.usuario_logado is None:
     st.stop()
 
 # ==============================================================================
-# CSS DO PORTAL LOGADO (MODO CLARO / DARK MODE OLED + ALTO CONTRASTE MOBILE/TABLET)
+# CSS DO PORTAL LOGADO (VIDRO FOSCO + MICRO-ANIMAÇÕES + TABULAR-NUMS + AVATARES)
 # ==============================================================================
 st.markdown(f"""
 <style>
@@ -861,6 +970,57 @@ header {{
 
 label p, .stSelectbox label p, .stTextInput label p, .stNumberInput label p, .stDateInput label p, .stRadio label p {{
     color: {tema["text_main"]} !important;
+}}
+
+/* --- TIPOGRAFIA TABULAR GLOBAL PARA VALORES E PORCENTAGENS --- */
+.tabular-num,
+.hero-value,
+.hero-sub,
+.hero-micro-bar,
+.water-numbers,
+.water-footer,
+.bank-tx-amount,
+.bank-day-header,
+svg text {{
+    font-variant-numeric: tabular-nums !important;
+    font-feature-settings: "tnum" 1, "cv05" 1 !important;
+}}
+
+/* --- MICRO-ANIMAÇÕES DE ENTRADA E HOVER --- */
+@keyframes cardFadeUp {{
+    0% {{ opacity: 0; transform: translateY(10px); }}
+    100% {{ opacity: 1; transform: translateY(0); }}
+}}
+
+@keyframes cloudPulse {{
+    0%, 100% {{ transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }}
+    50% {{ transform: scale(1.15); opacity: 0.85; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }}
+}}
+
+/* --- STATUS CLOUD SYNC NO CABEÇALHO --- */
+.cloud-sync-pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: {tema["card_bg"]};
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid {tema["card_border"]};
+    font-size: 10px;
+    font-weight: 700;
+    color: {tema["text_muted"]};
+    margin-top: 4px;
+    letter-spacing: 0.3px;
+}}
+.cloud-sync-dot {{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #10B981;
+    display: inline-block;
+    animation: cloudPulse 2.4s infinite ease-in-out;
 }}
 
 /* --- CABEÇALHO COM DARK MODE + PRIVACIDADE + MONOGRAMA N|R --- */
@@ -909,6 +1069,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(3) 
     border-radius: 50% !important;
     padding: 0 !important;
     background: {tema["btn_bg"]} !important;
+    backdrop-filter: blur(12px) !important;
     border: 1px solid {tema["btn_border"]} !important;
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12) !important;
 }}
@@ -928,10 +1089,10 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     background-position: center !important;
     background-repeat: no-repeat !important;
     cursor: pointer !important;
-    transition: transform 0.15s ease !important;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }}
 div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) button:hover {{
-    transform: scale(1.05) !important;
+    transform: scale(1.06) !important;
     border-color: {tema["primaria"]} !important;
 }}
 
@@ -967,7 +1128,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
 }}
 
-/* --- ESTILO EXTRATO BANCÁRIO --- */
+/* --- ESTILO EXTRATO BANCÁRIO COM AVATARES R / N / N&R --- */
 .bank-day-header {{
     display: flex;
     justify-content: space-between;
@@ -982,22 +1143,40 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 }}
 .bank-ledger-card {{
     background-color: {tema["card_bg"]};
+    backdrop-filter: blur(18px) saturate(155%);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
     border-radius: 20px;
     padding: 4px 16px;
     box-shadow: 0 8px 24px {tema["water_shadow"]};
     border: 1.5px solid {tema["card_border"]};
     margin-bottom: 10px;
+    animation: cardFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }}
 .bank-tx-row {{
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 13px 0;
+    padding: 13px 0 13px 10px;
     border-bottom: 1px solid {tema["row_border"]};
     gap: 10px;
+    border-left: 3.5px solid transparent;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}}
+.bank-tx-row:hover {{
+    transform: translateX(2px);
 }}
 .bank-tx-row:last-child {{
     border-bottom: none;
+}}
+.tx-border-roberto {{ border-left-color: #0b3b60 !important; }}
+.tx-border-nathalia {{ border-left-color: #6D28D9 !important; }}
+.tx-border-ambos {{ border-left-color: #B88928 !important; }}
+
+.tx-avatar-stack {{
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
 }}
 .bank-tx-icon {{
     width: 38px;
@@ -1008,8 +1187,28 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     align-items: center;
     justify-content: center;
     font-size: 17px;
-    flex-shrink: 0;
 }}
+.tx-owner-badge {{
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 900;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+}}
+.badge-roberto {{ background: linear-gradient(135deg, #1D4ED8 0%, #0b3b60 100%); }}
+.badge-nathalia {{ background: linear-gradient(135deg, #9333EA 0%, #6D28D9 100%); }}
+.badge-ambos {{ background: linear-gradient(135deg, #D97706 0%, #9A7420 100%); }}
+
 .bank-tx-info {{
     flex: 1 1 auto;
     min-width: 0;
@@ -1036,7 +1235,8 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 
 /* --- CARD DETECTOR DE ASSINATURAS & GASTOS FANTASMAS --- */
 .ghost-alert-card {{
-    background: linear-gradient(135deg, rgba(254, 243, 199, 0.98) 0%, rgba(253, 230, 138, 0.95) 100%);
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.94) 0%, rgba(253, 230, 138, 0.92) 100%);
+    backdrop-filter: blur(14px);
     border: 1.5px solid #F59E0B;
     border-left: 6px solid #D97706;
     border-radius: 20px;
@@ -1044,6 +1244,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
     color: #451A03;
     box-shadow: 0 8px 22px rgba(217, 119, 6, 0.18);
+    animation: cardFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }}
 .ghost-item-row {{
     display: flex;
@@ -1067,7 +1268,13 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     overflow: hidden;
     box-shadow: 0 14px 30px rgba(0, 0, 0, 0.25);
     margin-bottom: 10px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    animation: cardFadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}}
+.physical-cc-card:hover {{
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: 0 20px 38px rgba(0, 0, 0, 0.32);
 }}
 .cc-roberto {{
     background: linear-gradient(135deg, #0F172A 0%, #0b3b60 55%, #1E3A8A 100%);
@@ -1085,7 +1292,8 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     align-items: center;
     justify-content: center;
     gap: 8px;
-    background: linear-gradient(135deg, rgba(254, 243, 199, 0.98) 0%, rgba(253, 230, 138, 0.98) 100%);
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.96) 0%, rgba(253, 230, 138, 0.96) 100%);
+    backdrop-filter: blur(12px);
     border: 1.5px solid #D97706;
     border-radius: 14px;
     padding: 8px 14px;
@@ -1168,7 +1376,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
 }}
 
-/* --- CARTÕES DE RESUMO COM MICRO-DETALHES E ALTO CONTRASTE --- */
+/* --- CARTÕES DE RESUMO COM VIDRO FOSCO, MICRO-ANIMAÇÕES E ALTO CONTRASTE --- */
 .hero-card {{
     border-radius: 22px;
     padding: 16px 14px;
@@ -1177,8 +1385,14 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     flex-direction: column;
     justify-content: space-between;
     min-height: 124px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow: 0 10px 24px {tema["hero_shadow"]};
+    animation: cardFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}}
+.hero-card:hover {{
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: 0 16px 32px {tema["hero_shadow"]};
 }}
 .hero-dia {{ background: {tema["hero_dia"]}; }}
 .hero-mes {{ background: {tema["hero_mes"]}; }}
@@ -1235,6 +1449,8 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 .water-card {{
     position: relative;
     background-color: {tema["card_bg"]};
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
     border-radius: 24px;
     height: 225px;
     padding: 16px 12px;
@@ -1245,6 +1461,12 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     flex-direction: column;
     justify-content: space-between;
     align-items: center;
+    animation: cardFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}}
+.water-card:hover {{
+    transform: translateY(-3px) scale(1.01);
+    box-shadow: 0 16px 34px {tema["water_shadow"]};
 }}
 .water-header {{
     position: relative;
@@ -1274,7 +1496,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     font-weight: 800;
     color: {tema["water_footer_text"]};
     background: {tema["water_footer_bg"]};
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(8px);
     padding: 5px 12px;
     border-radius: 999px;
     border: 1px solid {tema["card_border"]};
@@ -1314,12 +1536,19 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 
 .white-card {{
     background-color: {tema["card_bg"]};
+    backdrop-filter: blur(18px) saturate(155%);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
     color: {tema["text_main"]};
     border-radius: 22px;
     padding: 16px 18px;
     box-shadow: 0 8px 24px {tema["water_shadow"]};
     border: 1.5px solid {tema["card_border"]};
     margin-bottom: 12px;
+    animation: cardFadeUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}}
+.white-card:hover {{
+    transform: translateY(-2px);
 }}
 .card-accent-theme {{ border-left: 5px solid {tema["primaria"]}; }}
 .card-accent-green {{ border-left: 5px solid #10B981; opacity: 0.92; }}
@@ -1343,11 +1572,14 @@ div.stButton > button {{
     font-weight: 700;
     border: 1.5px solid {tema["btn_border"]};
     background-color: {tema["btn_bg"]};
+    backdrop-filter: blur(12px);
     color: {tema["primaria"]};
+    transition: transform 0.16s ease, background-color 0.16s ease;
 }}
 div.stButton > button:hover {{
     background-color: {tema["btn_hover_bg"]};
     border-color: {tema["primaria"]};
+    transform: translateY(-1px);
 }}
 div.stButton > button[kind="primary"] {{
     background-color: {tema["primaria"]} !important;
@@ -1387,8 +1619,8 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     max-width: 360px !important;
     height: 58px !important;
     background: {tema["nav_bg"]} !important;
-    backdrop-filter: blur(18px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    backdrop-filter: blur(20px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(170%) !important;
     border-radius: 999px !important;
     padding: 0 12px !important;
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24) !important;
@@ -1496,7 +1728,8 @@ def carregar_todas_abas():
     df_c = aba_para_df(sh.worksheet("Contas_Fixas"))
     df_m = aba_para_df(sh.worksheet("Metas_Cartoes"))
     df_o = aba_para_df(sh.worksheet("Orcamentos"))
-    return df_l, df_c, df_m, df_o
+    hora_sync = datetime.now().strftime("%H:%M")
+    return df_l, df_c, df_m, df_o, hora_sync
 
 try:
     sheet = conectar_planilha()
@@ -1504,7 +1737,7 @@ try:
     ws_contas = sheet.worksheet("Contas_Fixas")
     ws_metas = sheet.worksheet("Metas_Cartoes")
     ws_orc = sheet.worksheet("Orcamentos")
-    df_lanc, df_contas, df_metas, df_orc = carregar_todas_abas()
+    df_lanc, df_contas, df_metas, df_orc, hora_sync_cloud = carregar_todas_abas()
 except Exception:
     msg_erro_api = (
         "⚠️ O servidor do Google Sheets atingiu o limite temporário "
@@ -1582,7 +1815,6 @@ def sugerir_categoria_pagamento(descricao_digitada, df_historico):
     pag_sug = correspondencias["Forma_Pagamento"].mode().iloc[0]
     return str(cat_sug).strip(), str(pag_sug).strip()
 
-hoje = datetime.now()
 mes_atual = hoje.strftime("%Y-%m")
 ano_atual_str = hoje.strftime("%Y")
 mes_num_atual_str = hoje.strftime("%m")
@@ -1623,13 +1855,17 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
 
 alertas_fantasmas = detectar_assinaturas_fantasmas(df_lanc, df_contas, hoje)
 
-# --- CABEÇALHO COM DARK MODE + PRIVACIDADE + MONOGRAMA N|R ---
+# --- CABEÇALHO COM CLOUD SYNC + DARK MODE + PRIVACIDADE + MONOGRAMA N|R ---
 h_col1, h_col_dark, h_col_priv, h_col2 = st.columns([4.0, 0.5, 0.5, 1])
 with h_col1:
     st.markdown('<span id="header-row-marker"></span>', unsafe_allow_html=True)
     html_topo = (
         f'<div><div class="top-date">{data_extenso}</div>'
-        f'<div class="top-greeting">{saudacao_atual}, {usuario_atual}</div></div>'
+        f'<div class="top-greeting">{saudacao_atual}, {usuario_atual}</div>'
+        '<div class="cloud-sync-pill">'
+        '<span class="cloud-sync-dot"></span>'
+        f'<span>Sincronizado • Google Sheets ({hora_sync_cloud})</span>'
+        '</div></div>'
     )
     st.markdown(html_topo, unsafe_allow_html=True)
 with h_col_dark:
@@ -1763,7 +1999,7 @@ if orcamento_total > 0 and filtro_mes == mes_atual and not df_lanc.empty:
             semana_na_meta = True
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (CARTÕES COM MICRO-DETALHES, ANÉIS E ALTO CONTRASTE)
+# PÁGINA 1: INÍCIO (CARTÕES COM MICRO-DETALHES, ANÉIS E VIDRO FOSCO)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     lbl_dia_titulo = (
@@ -1915,7 +2151,7 @@ elif st.session_state.pagina_atual == "Contas":
                 f'<span style="font-size:10px; background:#FDE68A; padding:2px 6px; border-radius:999px;">{al["tipo"]}</span></div>'
                 f'<div style="font-size:11px; color:#78350F;">{al["motivo"]} • {al["responsavel"]}</div>'
                 '</div>'
-                f'<div style="font-size:14px; font-weight:900; color:#B45309; white-space:nowrap;">{fmt_brl(al["valor"])}/mês</div>'
+                f'<div class="tabular-num" style="font-size:14px; font-weight:900; color:#B45309; white-space:nowrap;">{fmt_brl(al["valor"])}/mês</div>'
                 '</div>'
             )
         html_ghost += '</div>'
@@ -2015,7 +2251,7 @@ elif st.session_state.pagina_atual == "Contas":
                     f'<strong style="font-size:16px;">{row["Conta"]}</strong>'
                     f'<span class="tag-theme">{row["Responsavel"]}</span>'
                     '</div>'
-                    f'<div style="font-size:20px; font-weight:700; color:{tema["primaria"]}; margin:6px 0;">{fmt_brl(row["Valor_Previsto"])}</div>'
+                    f'<div class="tabular-num" style="font-size:20px; font-weight:700; color:{tema["primaria"]}; margin:6px 0;">{fmt_brl(row["Valor_Previsto"])}</div>'
                     f'<div style="font-size:12px; color:{tema["text_muted"]};">{row["Categoria"]} • {sla_txt}</div>'
                     '</div>'
                 )
@@ -2301,7 +2537,7 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 4: EXTRATO BANCÁRIO, BALANÇO REAL, ASSINATURAS & IMPORTAÇÃO CSV/OFX
+# PÁGINA 4: EXTRATO BANCÁRIO COM IDENTIDADE DUAL R / N, BALANÇO & IMPORTAÇÃO
 # ==============================================================================
 elif st.session_state.pagina_atual == "Extrato":
     st.markdown('<div class="section-kicker">EXTRATO DA CONTA</div>', unsafe_allow_html=True)
@@ -2337,7 +2573,7 @@ elif st.session_state.pagina_atual == "Extrato":
         var_pct = ((despesas_mes - despesas_mes_ant) / despesas_mes_ant) * 100
         sinal_var = "+" if var_pct > 0 else ""
         cor_var = "#DC2626" if var_pct > 0 else "#10B981"
-        txt_comp = f'<span style="color:{cor_var}; font-weight:700;">{sinal_var}{var_pct:.1f}% vs. mês anterior</span>'
+        txt_comp = f'<span class="tabular-num" style="color:{cor_var}; font-weight:700;">{sinal_var}{var_pct:.1f}% vs. mês anterior</span>'
     else:
         txt_comp = f'<span style="color:{tema["text_muted"]};">Sem histórico no mês anterior</span>'
 
@@ -2350,13 +2586,13 @@ elif st.session_state.pagina_atual == "Extrato":
         '</div>'
         '<div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; text-align:center;">'
         f'<div><span style="font-size:10px; color:{tema["text_muted"]}; font-weight:700;">ENTRADAS</span><br>'
-        f'<strong style="color:#10B981; font-size:15px;">{fmt_brl(receitas_mes_total)}</strong></div>'
+        f'<strong class="tabular-num" style="color:#10B981; font-size:15px;">{fmt_brl(receitas_mes_total)}</strong></div>'
         f'<div><span style="font-size:10px; color:{tema["text_muted"]}; font-weight:700;">SAÍDAS</span><br>'
-        f'<strong style="color:{tema["primaria"]}; font-size:15px;">{fmt_brl(despesas_mes)}</strong></div>'
+        f'<strong class="tabular-num" style="color:{tema["primaria"]}; font-size:15px;">{fmt_brl(despesas_mes)}</strong></div>'
         f'<div><span style="font-size:10px; color:{tema["text_muted"]}; font-weight:700;">SALDO LÍQUIDO</span><br>'
-        f'<strong style="color:{cor_saldo_liq}; font-size:15px;">{fmt_brl(saldo_liquido_mes)}</strong></div>'
+        f'<strong class="tabular-num" style="color:{cor_saldo_liq}; font-size:15px;">{fmt_brl(saldo_liquido_mes)}</strong></div>'
         '</div>'
-        f'<div style="margin-top:10px; padding-top:8px; border-top:1px solid {tema["row_border"]}; '
+        f'<div class="tabular-num" style="margin-top:10px; padding-top:8px; border-top:1px solid {tema["row_border"]}; '
         f'display:flex; justify-content:space-between; font-size:11px; color:{tema["text_muted"]};">'
         f'<span>Taxa de poupança: <strong>{taxa_poupanca:.1f}%</strong></span>'
         f'<span>Mês anterior: <strong>{fmt_brl(despesas_mes_ant)}</strong></span>'
@@ -2658,12 +2894,34 @@ elif st.session_state.pagina_atual == "Extrato":
                 cor_v = "#10B981" if eh_rec else tema["text_main"]
                 sinal = "+" if eh_rec else "-"
                 ico_cat = icone_categoria(r_l["Categoria"], r_l["Tipo"])
+                resp_tx = str(r_l["Responsavel"]).strip()
+
+                if resp_tx == "Roberto":
+                    cls_border_tx = "tx-border-roberto"
+                    cls_badge_tx = "badge-roberto"
+                    sigla_tx = "R"
+                    tag_style_tx = "background:#DBEAFE; color:#0b3b60;"
+                elif resp_tx == "Nathalia":
+                    cls_border_tx = "tx-border-nathalia"
+                    cls_badge_tx = "badge-nathalia"
+                    sigla_tx = "N"
+                    tag_style_tx = "background:#EDE9FE; color:#6D28D9;"
+                else:
+                    cls_border_tx = "tx-border-ambos"
+                    cls_badge_tx = "badge-ambos"
+                    sigla_tx = "N&R"
+                    tag_style_tx = "background:#FEF3C7; color:#92400E;"
+
                 html_dia_bloco += (
-                    '<div class="bank-tx-row">'
+                    f'<div class="bank-tx-row {cls_border_tx}">'
+                    '<div class="tx-avatar-stack">'
                     f'<div class="bank-tx-icon">{ico_cat}</div>'
+                    f'<span class="tx-owner-badge {cls_badge_tx}">{sigla_tx}</span>'
+                    '</div>'
                     '<div class="bank-tx-info">'
                     f'<div class="bank-tx-title">{r_l["Descricao"]}</div>'
-                    f'<div class="bank-tx-sub">{r_l["Categoria"]} • {r_l["Forma_Pagamento"]} • <span class="tag-theme">{r_l["Responsavel"]}</span></div>'
+                    f'<div class="bank-tx-sub">{r_l["Categoria"]} • {r_l["Forma_Pagamento"]} • '
+                    f'<span class="tag-theme" style="{tag_style_tx}">{resp_tx}</span></div>'
                     '</div>'
                     f'<div class="bank-tx-amount" style="color:{cor_v};">{sinal} {fmt_brl(r_l["Valor"])}</div>'
                     '</div>'
@@ -2721,11 +2979,11 @@ elif st.session_state.pagina_atual == "Metas":
         'ANÉIS DE PERFORMANCE DO CASAL</div>'
         '<div style="margin-bottom:8px;">'
         '<div style="font-size:12px; font-weight:700; color:#38BDF8;">● Orçamento Mensal Utilizado</div>'
-        f'<div style="font-size:14px; font-weight:800;">{fmt_brl(despesas_mes)} / {fmt_brl(orcamento_total)} ({pct_real_mes:.0f}%)</div>'
+        f'<div class="tabular-num" style="font-size:14px; font-weight:800;">{fmt_brl(despesas_mes)} / {fmt_brl(orcamento_total)} ({pct_real_mes:.0f}%)</div>'
         '</div>'
         '<div>'
         '<div style="font-size:12px; font-weight:700; color:#C084FC;">● Reservas Patrimoniais Acumuladas</div>'
-        f'<div style="font-size:14px; font-weight:800;">{fmt_brl(tot_atual_res)} / {fmt_brl(tot_meta_res)} ({pct_res_geral:.0f}%)</div>'
+        f'<div class="tabular-num" style="font-size:14px; font-weight:800;">{fmt_brl(tot_atual_res)} / {fmt_brl(tot_meta_res)} ({pct_res_geral:.0f}%)</div>'
         '</div>'
         '</div>'
         '</div>'
@@ -2749,7 +3007,7 @@ elif st.session_state.pagina_atual == "Metas":
                 '<div style="display:flex; justify-content:space-between; align-items:center;">'
                 '<div>'
                 '<div style="font-size:11px; font-weight:700; color:#D97706; letter-spacing:0.6px;">COMPROMETIMENTO FUTURO (PARCELAS)</div>'
-                f'<div style="font-size:19px; font-weight:800; color:{tema["text_main"]}; margin-top:2px;">{fmt_brl(total_futuro)}</div>'
+                f'<div class="tabular-num" style="font-size:19px; font-weight:800; color:{tema["text_main"]}; margin-top:2px;">{fmt_brl(total_futuro)}</div>'
                 f'<div style="font-size:12px; color:{tema["text_muted"]};">Distribuído nos próximos {qtd_meses_fut} meses</div>'
                 '</div>'
                 '<div style="font-size:28px;">📅</div>'
@@ -2853,22 +3111,22 @@ elif st.session_state.pagina_atual == "Metas":
                     '</div>'
                     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">'
                     f'{chip_svg}'
-                    f'<span style="font-family:monospace; font-size:14px; letter-spacing:2px; opacity:0.9;">•••• •••• •••• {ult_dig}</span>'
+                    f'<span class="tabular-num" style="font-family:monospace; font-size:14px; letter-spacing:2px; opacity:0.9;">•••• •••• •••• {ult_dig}</span>'
                     '</div>'
                     '<div style="display:flex; justify-content:space-between; align-items:flex-end;">'
                     '<div>'
                     '<div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Fatura Atual</div>'
-                    f'<div style="font-size:21px; font-weight:800;">{fmt_brl(atual)}</div>'
+                    f'<div class="tabular-num" style="font-size:21px; font-weight:800;">{fmt_brl(atual)}</div>'
                     '</div>'
                     '<div style="text-align:right;">'
                     '<div style="font-size:10px; opacity:0.8; text-transform:uppercase;">Limite Disponível</div>'
-                    f'<div style="font-size:14px; font-weight:700; color:#86EFAC;">{fmt_brl(disponivel_cc)}</div>'
+                    f'<div class="tabular-num" style="font-size:14px; font-weight:700; color:#86EFAC;">{fmt_brl(disponivel_cc)}</div>'
                     '</div>'
                     '</div>'
                     '<div style="margin-top:12px; background:rgba(255,255,255,0.22); height:6px; border-radius:999px; overflow:hidden;">'
                     f'<div style="width:{pct*100:.1f}%; height:100%; background:#FBBF24;"></div>'
                     '</div>'
-                    f'<div style="display:flex; justify-content:space-between; font-size:10.5px; opacity:0.85; margin-top:5px;">'
+                    f'<div class="tabular-num" style="display:flex; justify-content:space-between; font-size:10.5px; opacity:0.85; margin-top:5px;">'
                     f'<span>{obs_item if obs_item else "Crédito Ativo"}</span>'
                     f'<span>{pct*100:.0f}% de {fmt_brl(limite)}</span>'
                     '</div>'
@@ -2887,7 +3145,7 @@ elif st.session_state.pagina_atual == "Metas":
                     f'<div><strong style="font-size:15.5px;">{row["Item"]}</strong>{selo_100}</div>'
                     f'<span class="tag-theme">{resp_item}</span>'
                     '</div>'
-                    '<div style="font-size:14px; margin-top:5px;">'
+                    '<div class="tabular-num" style="font-size:14px; margin-top:5px;">'
                     f'<strong style="color:{tema["primaria"]};">{fmt_brl(atual)}</strong> de {fmt_brl(limite)}'
                     '</div>'
                     f'{obs_html}'
@@ -2975,9 +3233,9 @@ elif st.session_state.pagina_atual == "Metas":
                 '<div style="flex:1 1 auto; min-width:0;">'
                 '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">'
                 f'<div><strong style="font-size:14.5px;">{cat_nome}</strong>  {selo_ritmo}</div>'
-                f'<span style="font-size:12.5px; font-weight:700; color:{cor_livre};">Livre: {fmt_brl(livre_cat)}</span>'
+                f'<span class="tabular-num" style="font-size:12.5px; font-weight:700; color:{cor_livre};">Livre: {fmt_brl(livre_cat)}</span>'
                 '</div>'
-                f'<div style="font-size:12px; color:{tema["text_muted"]}; margin-top:4px;">Gasto {fmt_brl(gasto_cat)} de {fmt_brl(lim_cat)}</div>'
+                f'<div class="tabular-num" style="font-size:12px; color:{tema["text_muted"]}; margin-top:4px;">Gasto {fmt_brl(gasto_cat)} de {fmt_brl(lim_cat)}</div>'
                 '</div>'
                 '</div>'
             )
