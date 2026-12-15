@@ -201,24 +201,31 @@ def formatar_cabecalho_dia_extrato(data_str):
         return str(data_str)
 
 # --- GERADOR DE ANEL CIRCULAR ESTILO APPLE WATCH (SVG) ---
-def gerar_anel_apple_watch_svg(pct_real, responsavel="Ambos", tamanho=76, espessura=8, texto_centro=None):
+def gerar_anel_apple_watch_svg(pct_real, responsavel="Ambos", tamanho=76, espessura=8, texto_centro=None, modo_claro_sobre_hero=False):
     pct_clamped = max(0.0, min(float(pct_real), 100.0))
     raio = (tamanho - espessura) / 2.0
     circunferencia = 2.0 * math.pi * raio
     offset = circunferencia * (1.0 - (pct_clamped / 100.0))
     centro = tamanho / 2.0
 
-    if responsavel == "Roberto":
-        c1, c2, trilha = "#38BDF8", "#1D4ED8", "rgba(56, 189, 248, 0.18)"
-    elif responsavel == "Nathalia":
-        c1, c2, trilha = "#E879F9", "#7C3AED", "rgba(192, 132, 252, 0.18)"
+    if modo_claro_sobre_hero:
+        c1, c2 = "#FFFFFF", "#E0F2FE"
+        trilha = "rgba(255, 255, 255, 0.24)"
+        cor_txt = "#FFFFFF"
+        if pct_real > 100.0:
+            c1, c2 = "#FDE68A", "#FCA5A5"
     else:
-        c1, c2, trilha = "#FBBF24", "#D97706", "rgba(251, 191, 36, 0.20)"
+        if responsavel == "Roberto":
+            c1, c2, trilha = "#38BDF8", "#1D4ED8", "rgba(56, 189, 248, 0.18)"
+        elif responsavel == "Nathalia":
+            c1, c2, trilha = "#E879F9", "#7C3AED", "rgba(192, 132, 252, 0.18)"
+        else:
+            c1, c2, trilha = "#FBBF24", "#D97706", "rgba(251, 191, 36, 0.20)"
+        if pct_real >= 100.0:
+            c1, c2 = "#34D399", "#059669"
+        cor_txt = c1
 
-    if pct_real >= 100.0:
-        c1, c2 = "#34D399", "#059669"
-
-    grad_id = f"grad_{responsavel}_{int(pct_clamped*10)}_{tamanho}"
+    grad_id = f"grad_{responsavel}_{int(pct_clamped*10)}_{tamanho}_{int(modo_claro_sobre_hero)}"
     lbl_centro = texto_centro if texto_centro is not None else f"{int(round(pct_real))}%"
 
     svg = (
@@ -236,7 +243,7 @@ def gerar_anel_apple_watch_svg(pct_real, responsavel="Ambos", tamanho=76, espess
         f'stroke-dasharray="{circunferencia:.2f}" stroke-dashoffset="{offset:.2f}" '
         f'transform="rotate(-90 {centro} {centro})"/>'
         f'<text x="{centro}" y="{centro + 4}" text-anchor="middle" '
-        f'font-family="Inter, sans-serif" font-size="{int(tamanho*0.21)}px" font-weight="800" fill="{c1}">'
+        f'font-family="Inter, sans-serif" font-size="{int(tamanho*0.22)}px" font-weight="800" fill="{cor_txt}">'
         f'{lbl_centro}</text>'
         '</svg>'
     )
@@ -256,7 +263,6 @@ def detectar_assinaturas_fantasmas(df_lanc_all, df_contas_all, data_hoje):
     if df_rec.empty:
         return []
 
-    # Ignora lançamentos já parcelados (ex: "TV (2/10)") ou baixas automáticas de contas fixas ("Pgto: ...")
     df_rec = df_rec[
         ~df_rec["Descricao"].astype(str).str.contains(r"\(\d+/\d+\)", regex=True, na=False)
         & ~df_rec["Descricao"].astype(str).str.startswith("Pgto:", na=False)
@@ -270,7 +276,6 @@ def detectar_assinaturas_fantasmas(df_lanc_all, df_contas_all, data_hoje):
             if str(c).strip()
         ]
 
-    # Normaliza nome do estabelecimento para agrupar recorrências
     def normalizar_estab(desc):
         s = re.sub(r"\d+", "", str(desc).lower())
         s = re.sub(r"[^a-zà-ú\s]", " ", s)
@@ -286,7 +291,6 @@ def detectar_assinaturas_fantasmas(df_lanc_all, df_contas_all, data_hoje):
         if meses_distintos < 2:
             continue
 
-        # Verifica se já existe nas Contas Fixas
         chave_compacta = chave.replace(" ", "")
         ja_cadastrada = any(
             (c_cad in chave_compacta or chave_compacta in c_cad)
@@ -469,53 +473,53 @@ def obter_tema_usuario(usuario, dark=False):
 
         return {
             "bg_grad": "linear-gradient(180deg, #090D16 0%, #0F172A 100%)",
-            "text_main": "#F1F5F9",
-            "text_muted": "#94A3B8",
-            "card_bg": "rgba(30, 41, 59, 0.88)",
-            "card_border": "rgba(148, 163, 184, 0.16)",
-            "row_border": "rgba(148, 163, 184, 0.12)",
+            "text_main": "#F8FAFC",
+            "text_muted": "#CBD5E1",
+            "card_bg": "rgba(30, 41, 59, 0.92)",
+            "card_border": "rgba(148, 163, 184, 0.24)",
+            "row_border": "rgba(148, 163, 184, 0.14)",
             "kicker": prim,
-            "date_color": "#94A3B8",
+            "date_color": "#CBD5E1",
             "hero_dia": h_dia,
             "hero_mes": h_mes,
-            "hero_shadow": "rgba(0, 0, 0, 0.45)",
-            "water_border": "rgba(148, 163, 184, 0.18)",
-            "water_shadow": "rgba(0, 0, 0, 0.35)",
+            "hero_shadow": "rgba(0, 0, 0, 0.50)",
+            "water_border": "rgba(148, 163, 184, 0.24)",
+            "water_shadow": "rgba(0, 0, 0, 0.40)",
             "water_grad": w_grad,
             "wave_color": wave,
-            "water_footer_bg": "rgba(15, 23, 42, 0.85)",
+            "water_footer_bg": "rgba(15, 23, 42, 0.92)",
             "water_footer_text": "#F8FAFC",
             "primaria": prim,
             "escura": esc,
             "tag_bg": tag_bg,
             "tag_text": tag_txt,
-            "btn_bg": "rgba(30, 41, 59, 0.92)",
-            "btn_border": "rgba(148, 163, 184, 0.28)",
-            "btn_hover_bg": "rgba(51, 65, 85, 0.95)",
-            "nav_bg": "rgba(15, 23, 42, 0.82)",
-            "nav_border": "rgba(148, 163, 184, 0.22)",
+            "btn_bg": "rgba(30, 41, 59, 0.95)",
+            "btn_border": "rgba(148, 163, 184, 0.32)",
+            "btn_hover_bg": "rgba(51, 65, 85, 0.98)",
+            "nav_bg": "rgba(15, 23, 42, 0.86)",
+            "nav_border": "rgba(148, 163, 184, 0.28)",
             "nav_active": nav_act
         }
 
     if usuario == "Roberto":
         return {
             "bg_grad": "linear-gradient(180deg, #F4F6F9 0%, #E2E8F0 100%)",
-            "text_main": "#1F1B24",
-            "text_muted": "#64748B",
-            "card_bg": "rgba(255, 255, 255, 0.96)",
-            "card_border": "rgba(11, 59, 96, 0.16)",
-            "row_border": "#F1F5F9",
+            "text_main": "#0F172A",
+            "text_muted": "#475569",
+            "card_bg": "#FFFFFF",
+            "card_border": "rgba(11, 59, 96, 0.22)",
+            "row_border": "#E2E8F0",
             "kicker": "#0b3b60",
-            "date_color": "#475569",
+            "date_color": "#334155",
             "hero_dia": "linear-gradient(135deg, #164e80 0%, #0b3b60 100%)",
             "hero_mes": "linear-gradient(135deg, #0b3b60 0%, #071d36 100%)",
-            "hero_shadow": "rgba(7, 29, 54, 0.24)",
-            "water_border": "rgba(11, 59, 96, 0.18)",
-            "water_shadow": "rgba(7, 29, 54, 0.08)",
-            "water_grad": "linear-gradient(180deg, rgba(59, 130, 246, 0.65) 0%, rgba(11, 59, 96, 0.90) 100%)",
+            "hero_shadow": "rgba(7, 29, 54, 0.26)",
+            "water_border": "rgba(11, 59, 96, 0.22)",
+            "water_shadow": "rgba(7, 29, 54, 0.10)",
+            "water_grad": "linear-gradient(180deg, rgba(59, 130, 246, 0.68) 0%, rgba(11, 59, 96, 0.92) 100%)",
             "wave_color": "#60A5FA",
-            "water_footer_bg": "rgba(255, 255, 255, 0.88)",
-            "water_footer_text": "#374151",
+            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_text": "#0F172A",
             "primaria": "#0b3b60",
             "escura": "#071d36",
             "tag_bg": "#E0E7FF",
@@ -523,59 +527,59 @@ def obter_tema_usuario(usuario, dark=False):
             "btn_bg": "#FFFFFF",
             "btn_border": "#CBD5E1",
             "btn_hover_bg": "#E2E8F0",
-            "nav_bg": "rgba(255, 255, 255, 0.72)",
-            "nav_border": "rgba(255, 255, 255, 0.8)",
-            "nav_active": "rgba(11, 59, 96, 0.92)"
+            "nav_bg": "rgba(255, 255, 255, 0.82)",
+            "nav_border": "rgba(11, 59, 96, 0.18)",
+            "nav_active": "rgba(11, 59, 96, 0.94)"
         }
     elif usuario == "Nathalia":
         return {
             "bg_grad": "linear-gradient(180deg, #F6F4FA 0%, #EDE9FE 100%)",
-            "text_main": "#1F1B24",
-            "text_muted": "#7A6E7D",
-            "card_bg": "rgba(255, 255, 255, 0.96)",
-            "card_border": "rgba(139, 92, 246, 0.16)",
-            "row_border": "#F5F3FF",
-            "kicker": "#7C3AED",
-            "date_color": "#7E6B9E",
-            "hero_dia": "linear-gradient(135deg, #A78BFA 0%, #7C3AED 100%)",
-            "hero_mes": "linear-gradient(135deg, #8B5CF6 0%, #5B21B6 100%)",
-            "hero_shadow": "rgba(124, 58, 237, 0.22)",
-            "water_border": "rgba(139, 92, 246, 0.18)",
-            "water_shadow": "rgba(109, 40, 217, 0.08)",
-            "water_grad": "linear-gradient(180deg, rgba(196, 181, 253, 0.78) 0%, rgba(124, 58, 237, 0.90) 100%)",
+            "text_main": "#1E1B4B",
+            "text_muted": "#5B21B6",
+            "card_bg": "#FFFFFF",
+            "card_border": "rgba(124, 58, 237, 0.22)",
+            "row_border": "#EDE9FE",
+            "kicker": "#6D28D9",
+            "date_color": "#5B21B6",
+            "hero_dia": "linear-gradient(135deg, #9333EA 0%, #6D28D9 100%)",
+            "hero_mes": "linear-gradient(135deg, #7C3AED 0%, #4C1D95 100%)",
+            "hero_shadow": "rgba(109, 40, 217, 0.25)",
+            "water_border": "rgba(124, 58, 237, 0.22)",
+            "water_shadow": "rgba(109, 40, 217, 0.10)",
+            "water_grad": "linear-gradient(180deg, rgba(196, 181, 253, 0.78) 0%, rgba(124, 58, 237, 0.92) 100%)",
             "wave_color": "#C4B5FD",
-            "water_footer_bg": "rgba(255, 255, 255, 0.88)",
-            "water_footer_text": "#374151",
-            "primaria": "#7C3AED",
-            "escura": "#5B21B6",
+            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_text": "#1E1B4B",
+            "primaria": "#6D28D9",
+            "escura": "#4C1D95",
             "tag_bg": "#EDE9FE",
-            "tag_text": "#6D28D9",
+            "tag_text": "#5B21B6",
             "btn_bg": "#FFFFFF",
             "btn_border": "#DDD6FE",
             "btn_hover_bg": "#EDE9FE",
-            "nav_bg": "rgba(255, 255, 255, 0.72)",
-            "nav_border": "rgba(255, 255, 255, 0.8)",
-            "nav_active": "rgba(124, 58, 237, 0.90)"
+            "nav_bg": "rgba(255, 255, 255, 0.82)",
+            "nav_border": "rgba(124, 58, 237, 0.18)",
+            "nav_active": "rgba(109, 40, 217, 0.94)"
         }
     else:
         return {
             "bg_grad": "linear-gradient(180deg, #F8F7F4 0%, #EFECE6 100%)",
             "text_main": "#1F1B24",
-            "text_muted": "#78716C",
+            "text_muted": "#57534E",
             "card_bg": "#FFFFFF",
-            "card_border": "rgba(184, 137, 40, 0.18)",
+            "card_border": "rgba(184, 137, 40, 0.22)",
             "row_border": "#F5F5F4",
             "kicker": "#9A7420",
-            "date_color": "#78716C",
+            "date_color": "#57534E",
             "hero_dia": "linear-gradient(135deg, #C59B27 0%, #9A7420 100%)",
             "hero_mes": "linear-gradient(135deg, #9A7420 0%, #715314 100%)",
-            "hero_shadow": "rgba(154, 116, 32, 0.22)",
-            "water_border": "rgba(184, 137, 40, 0.18)",
-            "water_shadow": "rgba(154, 116, 32, 0.08)",
-            "water_grad": "linear-gradient(180deg, rgba(212, 175, 55, 0.72) 0%, rgba(154, 116, 32, 0.88) 100%)",
+            "hero_shadow": "rgba(154, 116, 32, 0.24)",
+            "water_border": "rgba(184, 137, 40, 0.22)",
+            "water_shadow": "rgba(154, 116, 32, 0.10)",
+            "water_grad": "linear-gradient(180deg, rgba(212, 175, 55, 0.72) 0%, rgba(154, 116, 32, 0.90) 100%)",
             "wave_color": "#E5C158",
-            "water_footer_bg": "rgba(255, 255, 255, 0.88)",
-            "water_footer_text": "#374151",
+            "water_footer_bg": "rgba(255, 255, 255, 0.95)",
+            "water_footer_text": "#1F1B24",
             "primaria": "#9A7420",
             "escura": "#715314",
             "tag_bg": "#FEF3C7",
@@ -583,15 +587,15 @@ def obter_tema_usuario(usuario, dark=False):
             "btn_bg": "#FFFFFF",
             "btn_border": "#E5D5B0",
             "btn_hover_bg": "#FEF3C7",
-            "nav_bg": "rgba(255, 255, 255, 0.72)",
-            "nav_border": "rgba(255, 255, 255, 0.8)",
-            "nav_active": "rgba(154, 116, 32, 0.90)"
+            "nav_bg": "rgba(255, 255, 255, 0.82)",
+            "nav_border": "rgba(184, 137, 40, 0.18)",
+            "nav_active": "rgba(154, 116, 32, 0.94)"
         }
 
 tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark_mode)
 
 # ==============================================================================
-# TELA DE LOGIN (GRAMADO - RS + LUZES DE NATAL LUZ & NEBLINA DA SERRA)
+# TELA DE LOGIN (GRAMADO - RS + LUZES DE NATAL LUZ & SELECTBOX DE ALTO CONTRASTE)
 # ==============================================================================
 if st.session_state.usuario_logado is None:
     st.markdown(f"""
@@ -617,9 +621,9 @@ if st.session_state.usuario_logado is None:
     }}
 
     @keyframes mistDrift {{
-        0% {{ transform: translateX(-6%) translateY(0px); opacity: 0.32; }}
-        50% {{ transform: translateX(6%) translateY(-8px); opacity: 0.55; }}
-        100% {{ transform: translateX(-6%) translateY(0px); opacity: 0.32; }}
+        0% {{ transform: translateX(-6%) translateY(0px); opacity: 0.30; }}
+        50% {{ transform: translateX(6%) translateY(-8px); opacity: 0.52; }}
+        100% {{ transform: translateX(-6%) translateY(0px); opacity: 0.30; }}
     }}
 
     @keyframes natalFloat {{
@@ -646,7 +650,7 @@ if st.session_state.usuario_logado is None:
         left: -10%;
         width: 120%;
         height: 36vh;
-        background: radial-gradient(ellipse at center, rgba(226, 232, 240, 0.28) 0%, rgba(148, 163, 184, 0.08) 55%, transparent 80%);
+        background: radial-gradient(ellipse at center, rgba(226, 232, 240, 0.26) 0%, rgba(148, 163, 184, 0.08) 55%, transparent 80%);
         filter: blur(22px);
         pointer-events: none;
         z-index: 0;
@@ -680,19 +684,78 @@ if st.session_state.usuario_logado is None:
     }}
 
     div[data-testid="stForm"] {{
-        background: rgba(255, 255, 255, 0.86) !important;
+        background: rgba(255, 255, 255, 0.90) !important;
         backdrop-filter: blur(20px) saturate(160%) !important;
         -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
         border-radius: 26px !important;
         padding: 28px 24px 24px 24px !important;
-        border: 1px solid rgba(255, 255, 255, 0.85) !important;
-        box-shadow: 0 22px 50px rgba(15, 23, 42, 0.38) !important;
+        border: 1.5px solid rgba(255, 255, 255, 0.95) !important;
+        box-shadow: 0 22px 50px rgba(15, 23, 42, 0.42) !important;
     }}
 
     div[data-testid="stForm"] label p {{
-        color: #1E293B !important;
-        font-weight: 600 !important;
+        color: #0F172A !important;
+        font-weight: 700 !important;
         font-size: 13px !important;
+    }}
+
+    /* --- CORREÇÃO VISIBILIDADE DO USUÁRIO SELECIONADO NO SELECTBOX --- */
+    div[data-testid="stForm"] div[data-baseweb="select"] > div {{
+        background-color: #FFFFFF !important;
+        border: 2px solid #0b3b60 !important;
+        border-radius: 14px !important;
+        min-height: 46px !important;
+        box-shadow: 0 2px 8px rgba(11, 59, 96, 0.14) !important;
+    }}
+
+    div[data-testid="stForm"] div[data-baseweb="select"] span,
+    div[data-testid="stForm"] div[data-baseweb="select"] div,
+    div[data-testid="stForm"] div[data-baseweb="select"] input {{
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        font-weight: 800 !important;
+        font-size: 15px !important;
+        opacity: 1 !important;
+    }}
+
+    div[data-testid="stForm"] div[data-baseweb="select"] svg {{
+        fill: #0b3b60 !important;
+        color: #0b3b60 !important;
+    }}
+
+    /* Lista suspensa do Selectbox (renderizada fora do form no DOM) */
+    div[data-baseweb="popover"] ul[role="listbox"] {{
+        background-color: #FFFFFF !important;
+        border-radius: 14px !important;
+        border: 1.5px solid #CBD5E1 !important;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22) !important;
+    }}
+    div[data-baseweb="popover"] ul[role="listbox"] li {{
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        font-weight: 600 !important;
+        font-size: 14.5px !important;
+        background-color: #FFFFFF !important;
+    }}
+    div[data-baseweb="popover"] ul[role="listbox"] li[aria-selected="true"] {{
+        background-color: #DBEAFE !important;
+        color: #0b3b60 !important;
+        -webkit-text-fill-color: #0b3b60 !important;
+        font-weight: 800 !important;
+    }}
+
+    /* Campo de Senha com Alto Contraste */
+    div[data-testid="stForm"] div[data-baseweb="input"] > div {{
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 14px !important;
+        min-height: 46px !important;
+    }}
+    div[data-testid="stForm"] div[data-baseweb="input"] input {{
+        color: #0F172A !important;
+        -webkit-text-fill-color: #0F172A !important;
+        font-weight: 700 !important;
+        font-size: 15px !important;
     }}
 
     div[data-testid="stForm"] button[kind="primaryFormSubmit"],
@@ -757,7 +820,7 @@ if st.session_state.usuario_logado is None:
     st.stop()
 
 # ==============================================================================
-# CSS DO PORTAL LOGADO (MODO CLARO / DARK MODE OLED + PRIVACIDADE)
+# CSS DO PORTAL LOGADO (MODO CLARO / DARK MODE OLED + ALTO CONTRASTE MOBILE/TABLET)
 # ==============================================================================
 st.markdown(f"""
 <style>
@@ -918,7 +981,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     border-radius: 20px;
     padding: 4px 16px;
     box-shadow: 0 8px 24px {tema["water_shadow"]};
-    border: 1px solid {tema["card_border"]};
+    border: 1.5px solid {tema["card_border"]};
     margin-bottom: 10px;
 }}
 .bank-tx-row {{
@@ -969,14 +1032,14 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 
 /* --- CARD DETECTOR DE ASSINATURAS & GASTOS FANTASMAS --- */
 .ghost-alert-card {{
-    background: linear-gradient(135deg, rgba(254, 243, 199, 0.96) 0%, rgba(253, 230, 138, 0.92) 100%);
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.98) 0%, rgba(253, 230, 138, 0.95) 100%);
     border: 1.5px solid #F59E0B;
     border-left: 6px solid #D97706;
     border-radius: 20px;
     padding: 14px 18px;
     margin-bottom: 12px;
     color: #451A03;
-    box-shadow: 0 8px 22px rgba(217, 119, 6, 0.16);
+    box-shadow: 0 8px 22px rgba(217, 119, 6, 0.18);
 }}
 .ghost-item-row {{
     display: flex;
@@ -1018,7 +1081,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     align-items: center;
     justify-content: center;
     gap: 8px;
-    background: linear-gradient(135deg, rgba(254, 243, 199, 0.95) 0%, rgba(253, 230, 138, 0.95) 100%);
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.98) 0%, rgba(253, 230, 138, 0.98) 100%);
     border: 1.5px solid #D97706;
     border-radius: 14px;
     padding: 8px 14px;
@@ -1056,7 +1119,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     padding: 10px 20px;
     border: 4px double #DC2626;
     border-radius: 14px;
-    background: rgba(254, 226, 226, 0.94);
+    background: rgba(254, 226, 226, 0.96);
     box-shadow: 0 6px 20px rgba(220, 38, 38, 0.25);
     transform: rotate(-2.5deg);
     animation: stampSlam 0.45s ease-out forwards;
@@ -1101,16 +1164,16 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
 }}
 
+/* --- CARTÕES DE RESUMO COM MICRO-DETALHES E ALTO CONTRASTE --- */
 .hero-card {{
     border-radius: 22px;
-    padding: 18px 12px;
+    padding: 16px 14px;
     color: #FFFFFF;
-    text-align: center;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    min-height: 112px;
+    justify-content: space-between;
+    min-height: 124px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
     box-shadow: 0 10px 24px {tema["hero_shadow"]};
 }}
 .hero-dia {{ background: {tema["hero_dia"]}; }}
@@ -1119,20 +1182,42 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%) !important;
     box-shadow: 0 10px 24px rgba(220, 38, 38, 0.28) !important;
 }}
+.hero-top-row {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}}
 .hero-label {{
     font-size: 10px;
-    font-weight: 700;
+    font-weight: 800;
     letter-spacing: 0.7px;
     text-transform: uppercase;
-    opacity: 0.92;
+    opacity: 0.95;
 }}
 .hero-value {{
-    font-size: 22px;
-    font-weight: 700;
-    margin: 6px 0 4px 0;
+    font-size: 21px;
+    font-weight: 800;
+    margin: 4px 0 2px 0;
     line-height: 1.1;
+    letter-spacing: -0.3px;
 }}
-.hero-sub {{ font-size: 11px; opacity: 0.9; }}
+.hero-sub {{
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.92;
+}}
+.hero-micro-bar {{
+    margin-top: 10px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    opacity: 0.95;
+}}
 
 @keyframes waveMove1 {{
     0% {{ transform: translateX(0); }}
@@ -1150,7 +1235,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     height: 225px;
     padding: 16px 12px;
     box-shadow: 0 10px 26px {tema["water_shadow"]};
-    border: 1px solid {tema["water_border"]};
+    border: 1.5px solid {tema["water_border"]};
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -1165,28 +1250,30 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 }}
 .water-title {{
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 800;
     color: {tema["text_main"]};
     display: block;
 }}
 .water-numbers {{
-    font-size: 11px;
+    font-size: 11.5px;
+    font-weight: 600;
     color: {tema["text_muted"]};
     display: block;
     margin-top: 3px;
 }}
-.water-numbers strong {{ font-size: 13px; color: {tema["primaria"]}; }}
+.water-numbers strong {{ font-size: 13.5px; font-weight: 800; color: {tema["primaria"]}; }}
 .water-footer {{
     position: relative;
     z-index: 4;
     text-align: center;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 800;
     color: {tema["water_footer_text"]};
     background: {tema["water_footer_bg"]};
     backdrop-filter: blur(6px);
-    padding: 5px 10px;
+    padding: 5px 12px;
     border-radius: 999px;
+    border: 1px solid {tema["card_border"]};
     box-shadow: 0 2px 8px rgba(0,0,0,0.08);
 }}
 .water-fill {{
@@ -1227,11 +1314,11 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     border-radius: 22px;
     padding: 16px 18px;
     box-shadow: 0 8px 24px {tema["water_shadow"]};
-    border: 1px solid {tema["card_border"]};
+    border: 1.5px solid {tema["card_border"]};
     margin-bottom: 12px;
 }}
 .card-accent-theme {{ border-left: 5px solid {tema["primaria"]}; }}
-.card-accent-green {{ border-left: 5px solid #10B981; opacity: 0.88; }}
+.card-accent-green {{ border-left: 5px solid #10B981; opacity: 0.92; }}
 .card-accent-amber {{ border-left: 5px solid #F59E0B; }}
 
 .tag-theme {{
@@ -1239,7 +1326,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     padding: 2px 8px;
     border-radius: 999px;
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 700;
     background-color: {tema["tag_bg"]};
     color: {tema["tag_text"]};
 }}
@@ -1249,8 +1336,8 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
 div.stButton > button {{
     width: 100%;
     border-radius: 14px;
-    font-weight: 600;
-    border: 1px solid {tema["btn_border"]};
+    font-weight: 700;
+    border: 1.5px solid {tema["btn_border"]};
     background-color: {tema["btn_bg"]};
     color: {tema["primaria"]};
 }}
@@ -1300,8 +1387,8 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
     border-radius: 999px !important;
     padding: 0 12px !important;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22) !important;
-    border: 1px solid {tema["nav_border"]} !important;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24) !important;
+    border: 1.5px solid {tema["nav_border"]} !important;
     z-index: 9999 !important;
     display: grid !important;
     grid-template-columns: repeat(5, 1fr) !important;
@@ -1530,7 +1617,6 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
         st.cache_data.clear()
         st.rerun()
 
-# Executa detector de assinaturas e gastos fantasmas nos últimos 90 dias
 alertas_fantasmas = detectar_assinaturas_fantasmas(df_lanc, df_contas, hoje)
 
 # --- CABEÇALHO COM DARK MODE + PRIVACIDADE + MONOGRAMA N|R ---
@@ -1673,7 +1759,7 @@ if orcamento_total > 0 and filtro_mes == mes_atual and not df_lanc.empty:
             semana_na_meta = True
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO
+# PÁGINA 1: INÍCIO (CARTÕES COM MICRO-DETALHES, ANÉIS E ALTO CONTRASTE)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     lbl_dia_titulo = (
@@ -1711,6 +1797,16 @@ if st.session_state.pagina_atual == "Início":
             '</div>'
         )
 
+    anel_hero_dia = gerar_anel_apple_watch_svg(
+        pct_real_dia, responsavel=usuario_atual, tamanho=50, espessura=5, modo_claro_sobre_hero=True
+    )
+    anel_hero_mes = gerar_anel_apple_watch_svg(
+        pct_real_mes, responsavel=usuario_atual, tamanho=50, espessura=5, modo_claro_sobre_hero=True
+    )
+
+    qtd_tx_dia = len(df_l_dia) if not df_l_dia.empty else 0
+    pct_calendario_mes = (int(dia_ref_str) / dias_no_mes) * 100 if dias_no_mes > 0 else 0.0
+
     cor_onda_dia = "#FCA5A5" if estourou_dia else tema["wave_color"]
     cor_onda_mes = "#FCA5A5" if estourou_mes else tema["wave_color"]
 
@@ -1736,14 +1832,32 @@ if st.session_state.pagina_atual == "Início":
         f'{carimbo_html}'
         '<div class="grid-2">'
         f'<div class="{cls_hero_dia}">'
-        f'<div class="hero-label">LIBERADO NO DIA ({lbl_dia_titulo})</div>'
+        '<div class="hero-top-row">'
+        '<div style="min-width:0;">'
+        f'<div class="hero-label">LIBERADO ({lbl_dia_titulo})</div>'
         f'<div class="hero-value">{fmt_brl(liberado_dia)}</div>'
-        f'<div class="hero-sub">Cota do dia: {fmt_brl(cota_diaria_total)}</div>'
+        f'<div class="hero-sub">Cota: {fmt_brl(cota_diaria_total)}</div>'
+        '</div>'
+        f'{anel_hero_dia}'
+        '</div>'
+        '<div class="hero-micro-bar">'
+        f'<span>{qtd_tx_dia} mov. no dia</span>'
+        f'<span>{dias_restantes}d restantes</span>'
+        '</div>'
         '</div>'
         f'<div class="{cls_hero_mes}">'
-        f'<div class="hero-label">LIBERADO NO MÊS ({filtro_mes_num}/{filtro_ano})</div>'
+        '<div class="hero-top-row">'
+        '<div style="min-width:0;">'
+        f'<div class="hero-label">LIBERADO ({filtro_mes_num}/{filtro_ano})</div>'
         f'<div class="hero-value">{fmt_brl(liberado_mes)}</div>'
-        f'<div class="hero-sub">Orçamento mês: {fmt_brl(orcamento_total)}</div>'
+        f'<div class="hero-sub">Teto: {fmt_brl(orcamento_total)}</div>'
+        '</div>'
+        f'{anel_hero_mes}'
+        '</div>'
+        '<div class="hero-micro-bar">'
+        f'<span>Calendário: {pct_calendario_mes:.0f}%</span>'
+        f'<span>Gasto: {pct_real_mes:.0f}%</span>'
+        '</div>'
         '</div>'
         '</div>'
         '<div class="grid-2">'
@@ -1780,7 +1894,6 @@ elif st.session_state.pagina_atual == "Contas":
     st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Contas Fixas (Duplo clique para baixar)</div>', unsafe_allow_html=True)
 
-    # --- ALERTA DO DETECTOR AUTOMÁTICO DE ASSINATURAS & GASTOS FANTASMAS ---
     if alertas_fantasmas:
         html_ghost = (
             '<div class="ghost-alert-card">'
@@ -2248,7 +2361,6 @@ elif st.session_state.pagina_atual == "Extrato":
     )
     st.markdown(html_balanco, unsafe_allow_html=True)
 
-    # --- ALERTA DO DETECTOR DE ASSINATURAS FANTASMAS NO EXTRATO ---
     if alertas_fantasmas:
         with st.expander(f"👻 {len(alertas_fantasmas)} Assinaturas / Gastos Fantasmas Detectados nos Últimos 90 Dias"):
             for al in alertas_fantasmas:
@@ -2563,7 +2675,6 @@ elif st.session_state.pagina_atual == "Metas":
     st.markdown('<div class="section-kicker">PLANEJAMENTO & PATRIMÔNIO</div>', unsafe_allow_html=True)
     st.markdown('<div class="section-title">Cartões, Anéis de Metas & Orçamentos</div>', unsafe_allow_html=True)
 
-    # --- PAINEL DE ANÉIS CONCÊNTRICOS ESTILO APPLE WATCH (ORÇAMENTO + RESERVAS) ---
     reservas_df = (
         df_metas[df_metas["Tipo"].astype(str).str.strip() != "Cartão de Crédito"]
         if not df_metas.empty
@@ -2617,7 +2728,6 @@ elif st.session_state.pagina_atual == "Metas":
     )
     st.markdown(html_rings_hero, unsafe_allow_html=True)
 
-    # --- RESUMO DE COMPROMETIMENTO FUTURO COM PARCELAS ---
     df_futuro = pd.DataFrame()
     if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns:
         df_futuro = df_lanc[
@@ -2644,7 +2754,6 @@ elif st.session_state.pagina_atual == "Metas":
             )
             st.markdown(html_futuro, unsafe_allow_html=True)
 
-    # --- SIMULADOR DE COMPRA PARCELADA ("CABE NO ORÇAMENTO?") ---
     with st.expander('🧮 Simulador de Compra Parcelada ("Cabe no Orçamento?")'):
         s_c1, s_c2 = st.columns(2)
         sim_val = s_c1.number_input("Valor da compra (R$)", min_value=50.0, value=1200.0, step=100.0, format="%.2f")
@@ -2708,7 +2817,6 @@ elif st.session_state.pagina_atual == "Metas":
                         st.cache_data.clear()
                         st.rerun()
 
-    # --- CARTÕES DE CRÉDITO FÍSICOS + METAS COM ANÉIS APPLE WATCH ---
     if not df_metas.empty:
         st.markdown('<div class="section-kicker">CARTÕES DE CRÉDITO & RESERVAS</div>', unsafe_allow_html=True)
         for idx_m, row in df_metas.iterrows():
@@ -2826,7 +2934,6 @@ elif st.session_state.pagina_atual == "Metas":
                     else:
                         st.rerun()
 
-    # --- ORÇAMENTOS POR CATEGORIA COM ANÉIS CIRCULARES APPLE WATCH ---
     if not df_orc.empty:
         st.markdown('<div class="section-kicker">ORÇAMENTOS POR CATEGORIA (ANÉIS DE CONSUMO)</div>', unsafe_allow_html=True)
         gastos_por_cat = (
