@@ -12,6 +12,7 @@ import os
 import re
 import io
 import math
+import plotly.graph_objects as go
 
 # --- CONFIGURAÇÃO DA PÁGINA ---
 st.set_page_config(
@@ -57,7 +58,7 @@ def obter_logo_data_uri():
     b64_svg = base64.b64encode(svg_str.encode("utf-8")).decode("utf-8")
     return f"data:image/svg+xml;base64,{b64_svg}"
 
-# --- CENÁRIO DE FUNDO GRAMADO - RS (SERRA GAÚCHA / LAGO NEGRO / PÓRTICO BAVIERA) ---
+# --- CENÁRIO DE FUNDO GRAMADO - RS ---
 def obter_fundo_gramado_uri():
     for nome_arq in ["fundo_gramado.jpg", "fundo_gramado.jpeg", "fundo_gramado.png"]:
         if os.path.exists(nome_arq):
@@ -124,17 +125,6 @@ def obter_fundo_gramado_uri():
         '<rect x="95" y="155" width="128" height="36" fill="#78350F"/>'
         '<polygon points="88,155 159,112 230,155" fill="#92400E"/>'
         '<rect x="132" y="162" width="54" height="22" rx="4" fill="#FDE68A"/>'
-        '</g>'
-        '<g transform="translate(160, 790)">'
-        '<circle cx="30" cy="35" r="26" fill="#2563EB" opacity="0.88"/>'
-        '<circle cx="58" cy="28" r="24" fill="#3B82F6" opacity="0.9"/>'
-        '<circle cx="84" cy="38" r="25" fill="#6366F1" opacity="0.88"/>'
-        '<circle cx="112" cy="34" r="22" fill="#8B5CF6" opacity="0.85"/>'
-        '</g>'
-        '<g transform="translate(1260, 785)">'
-        '<circle cx="28" cy="35" r="25" fill="#3B82F6" opacity="0.88"/>'
-        '<circle cx="56" cy="26" r="26" fill="#6366F1" opacity="0.9"/>'
-        '<circle cx="86" cy="36" r="24" fill="#2563EB" opacity="0.88"/>'
         '</g>'
         '</svg>'
     )
@@ -211,6 +201,158 @@ def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#0b3b60"):
         height=0,
         width=0
     )
+
+# --- SCRIPT DE EFEITO ODÔMETRO NOS VALORES PRINCIPAIS ---
+def injetar_odometro_js(ativo=True):
+    if not ativo:
+        return
+    components.html(
+        """
+        <script>
+        (function() {
+            const doc = window.parent.document;
+            function formatBRL(val) {
+                const neg = val < 0;
+                const absVal = Math.abs(val);
+                const parts = absVal.toFixed(2).split('.');
+                parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');
+                return (neg ? 'R$ -' : 'R$ ') + parts.join('.');
+            }
+            setTimeout(() => {
+                const els = doc.querySelectorAll('.hero-value[data-target]');
+                els.forEach(el => {
+                    const target = parseFloat(el.getAttribute('data-target'));
+                    if (isNaN(target)) return;
+                    const duration = 680;
+                    const start = performance.now();
+                    function step(now) {
+                        const p = Math.min((now - start) / duration, 1);
+                        const eased = 1 - Math.pow(1 - p, 3);
+                        el.textContent = formatBRL(target * eased);
+                        if (p < 1) {
+                            requestAnimationFrame(step);
+                        } else {
+                            el.textContent = formatBRL(target);
+                        }
+                    }
+                    requestAnimationFrame(step);
+                });
+            }, 60);
+        })();
+        </script>
+        """,
+        height=0,
+        width=0
+    )
+
+# --- GERADOR DE PDF EXECUTIVO MENSAL ---
+def gerar_pdf_fechamento_mensal(
+    filtro_mes_num, filtro_ano, usuario_atual,
+    receitas_tot, despesas_tot, saldo_liq, taxa_poup, orcamento_tot,
+    df_l_mes, df_metas
+):
+    from fpdf import FPDF
+
+    def txt_latin1(s):
+        return str(s).encode("latin-1", "replace").decode("latin-1")
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    # Cabeçalho Executivo
+    pdf.set_fill_color(11, 59, 96)
+    pdf.rect(0, 0, 210, 38, "F")
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 18)
+    pdf.set_xy(14, 10)
+    pdf.cell(0, 8, txt_latin1(f"PORTAL FINANÇAS N & R  •  FECHAMENTO {filtro_mes_num}/{filtro_ano}"), ln=True)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(14)
+    pdf.cell(
+        0, 6,
+        txt_latin1(f"Relatório Executivo Patrimonial | Gerado por {usuario_atual} em {datetime.now().strftime('%d/%m/%Y %H:%M')}"),
+        ln=True
+    )
+
+    # Bloco KPIs Principais
+    pdf.set_y(46)
+    pdf.set_text_color(15, 23, 42)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, txt_latin1("1. RESUMO EXECUTIVO DO PERÍODO"), ln=True)
+    pdf.ln(1)
+
+    kpis = [
+        ("Entradas Totais", f"R$ {receitas_tot:,.2f}"),
+        ("Saídas Totais", f"R$ {despesas_tot:,.2f}"),
+        ("Saldo Líquido", f"R$ {saldo_liq:,.2f}"),
+        ("Taxa de Poupança", f"{taxa_poup:.1f}%"),
+        ("Teto Orçamentário", f"R$ {orcamento_tot:,.2f}"),
+        ("Aderência ao Teto", f"{(despesas_tot/orcamento_tot*100):.1f}%" if orcamento_tot > 0 else "N/A")
+    ]
+    pdf.set_font("Helvetica", "", 10)
+    for i in range(0, len(kpis), 2):
+        k1, v1 = kpis[i]
+        k2, v2 = kpis[i + 1]
+        pdf.set_fill_color(241, 245, 249)
+        pdf.cell(90, 9, txt_latin1(f"  {k1}:  {v1}"), border=0, fill=True)
+        pdf.cell(6, 9, "", border=0)
+        pdf.cell(90, 9, txt_latin1(f"  {k2}:  {v2}"), border=0, fill=True, ln=True)
+        pdf.ln(2)
+
+    # Ranking de Categorias
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, txt_latin1("2. RANKING DE DESPESAS POR CATEGORIA"), ln=True)
+    pdf.ln(1)
+
+    if not df_l_mes.empty:
+        df_desp = df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Despesa"]
+        if not df_desp.empty:
+            rank_cat = df_desp.groupby("Categoria")["Valor"].sum().sort_values(ascending=False)
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.set_fill_color(226, 232, 240)
+            pdf.cell(95, 8, txt_latin1("  Categoria"), fill=True)
+            pdf.cell(45, 8, txt_latin1("Valor Gasto"), align="R", fill=True)
+            pdf.cell(46, 8, txt_latin1("% das Saídas  "), align="R", fill=True, ln=True)
+
+            pdf.set_font("Helvetica", "", 9.5)
+            for cat, val in rank_cat.items():
+                pct_c = (float(val) / despesas_tot * 100) if despesas_tot > 0 else 0.0
+                pdf.cell(95, 7.5, txt_latin1(f"  {cat}"), border="B")
+                pdf.cell(45, 7.5, txt_latin1(f"R$ {float(val):,.2f}"), border="B", align="R")
+                pdf.cell(46, 7.5, txt_latin1(f"{pct_c:.1f}%  "), border="B", align="R", ln=True)
+        else:
+            pdf.set_font("Helvetica", "I", 10)
+            pdf.cell(0, 7, txt_latin1("Nenhuma despesa registrada neste período."), ln=True)
+
+    # Status das Reservas & Metas
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 8, txt_latin1("3. POSIÇÃO DAS RESERVAS PATRIMONIAIS & CARTÕES"), ln=True)
+    pdf.ln(1)
+    if not df_metas.empty:
+        pdf.set_font("Helvetica", "B", 9.5)
+        pdf.set_fill_color(226, 232, 240)
+        pdf.cell(75, 8, txt_latin1("  Item / Titular"), fill=True)
+        pdf.cell(40, 8, txt_latin1("Atual"), align="R", fill=True)
+        pdf.cell(40, 8, txt_latin1("Meta / Limite"), align="R", fill=True)
+        pdf.cell(31, 8, txt_latin1("Progresso  "), align="R", fill=True, ln=True)
+
+        pdf.set_font("Helvetica", "", 9.5)
+        for _, rm in df_metas.iterrows():
+            atu = float(rm["Valor_Atual"])
+            lim = float(rm["Limite_ou_Meta"])
+            pct_m = (atu / lim * 100) if lim > 0 else 0.0
+            pdf.cell(75, 7.5, txt_latin1(f"  {rm['Item']} ({rm['Responsavel']})"), border="B")
+            pdf.cell(40, 7.5, txt_latin1(f"R$ {atu:,.2f}"), border="B", align="R")
+            pdf.cell(40, 7.5, txt_latin1(f"R$ {lim:,.2f}"), border="B", align="R")
+            pdf.cell(31, 7.5, txt_latin1(f"{pct_m:.0f}%  "), border="B", align="R", ln=True)
+
+    out = pdf.output(dest="S")
+    if isinstance(out, str):
+        return out.encode("latin-1")
+    return bytes(out)
 
 # --- ESTADOS INICIAIS ---
 if "usuario_logado" not in st.session_state:
@@ -325,7 +467,7 @@ def gerar_anel_apple_watch_svg(pct_real, responsavel="Ambos", tamanho=76, espess
     )
     return svg
 
-# --- DETECTOR AUTOMÁTICO DE ASSINATURAS & GASTOS FANTASMAS (ÚLTIMOS 90 DIAS) ---
+# --- DETECTOR AUTOMÁTICO DE ASSINATURAS & GASTOS FANTASMAS ---
 def detectar_assinaturas_fantasmas(df_lanc_all, df_contas_all, data_hoje):
     if df_lanc_all.empty or "Data" not in df_lanc_all.columns:
         return []
@@ -523,7 +665,7 @@ def extrair_dados_comprovante(uploaded_file):
         pass
     return resultado
 
-# --- DEFINIÇÃO DA PALETA DE CORES (VIDRO FOSCO + GRADIENTES DINÂMICOS POR PERÍODO DO DIA + DARK OLED) ---
+# --- DEFINIÇÃO DA PALETA DE CORES ---
 def obter_tema_usuario(usuario, dark=False, hora_atual=12):
     periodo = periodo_do_dia(hora_atual)
 
@@ -577,10 +719,11 @@ def obter_tema_usuario(usuario, dark=False, hora_atual=12):
             "nav_bg": "rgba(15, 23, 42, 0.82)",
             "nav_border": "rgba(148, 163, 184, 0.28)",
             "nav_active": nav_act,
-            "theme_hex": "#090D16"
+            "theme_hex": "#090D16",
+            "skel_base": "rgba(51, 65, 85, 0.55)",
+            "skel_shine": "rgba(148, 163, 184, 0.22)"
         }
 
-    # --- TEMA CLARO COM VIDRO FOSCO E GRADIENTE DINÂMICO POR PERÍODO DO DIA ---
     if usuario == "Roberto":
         if periodo == "manha":
             bg_dyn = "radial-gradient(circle at 12% 0%, #E0F2FE 0%, #F4F7FB 50%, #E2E8F0 100%)"
@@ -623,7 +766,9 @@ def obter_tema_usuario(usuario, dark=False, hora_atual=12):
             "nav_bg": "rgba(255, 255, 255, 0.78)",
             "nav_border": "rgba(11, 59, 96, 0.18)",
             "nav_active": "rgba(11, 59, 96, 0.94)",
-            "theme_hex": "#0b3b60"
+            "theme_hex": "#0b3b60",
+            "skel_base": "rgba(203, 213, 225, 0.65)",
+            "skel_shine": "rgba(255, 255, 255, 0.75)"
         }
     elif usuario == "Nathalia":
         if periodo == "manha":
@@ -667,7 +812,9 @@ def obter_tema_usuario(usuario, dark=False, hora_atual=12):
             "nav_bg": "rgba(255, 255, 255, 0.78)",
             "nav_border": "rgba(124, 58, 237, 0.18)",
             "nav_active": "rgba(109, 40, 217, 0.94)",
-            "theme_hex": "#6D28D9"
+            "theme_hex": "#6D28D9",
+            "skel_base": "rgba(221, 214, 254, 0.65)",
+            "skel_shine": "rgba(255, 255, 255, 0.75)"
         }
     else:
         return {
@@ -698,7 +845,9 @@ def obter_tema_usuario(usuario, dark=False, hora_atual=12):
             "nav_bg": "rgba(255, 255, 255, 0.82)",
             "nav_border": "rgba(184, 137, 40, 0.18)",
             "nav_active": "rgba(154, 116, 32, 0.94)",
-            "theme_hex": "#9A7420"
+            "theme_hex": "#9A7420",
+            "skel_base": "rgba(229, 213, 176, 0.65)",
+            "skel_shine": "rgba(255, 255, 255, 0.75)"
         }
 
 hoje = datetime.now()
@@ -706,7 +855,7 @@ tema = obter_tema_usuario(st.session_state.usuario_logado, st.session_state.dark
 injetar_pwa_fullscreen(logo_uri, tema["theme_hex"])
 
 # ==============================================================================
-# TELA DE ACESSO / SENHA (GRAMADO - RS + SELETOR DE USUÁRIO NÍTIDO)
+# TELA DE ACESSO / SENHA
 # ==============================================================================
 if st.session_state.usuario_logado is None:
     st.markdown(f"""
@@ -889,8 +1038,6 @@ if st.session_state.usuario_logado is None:
         <span class="nl-spark" style="left:66%; top:74%; animation-delay:0.8s; animation-duration:6.2s;"></span>
         <span class="nl-spark" style="left:78%; top:62%; animation-delay:1.9s; animation-duration:5.4s;"></span>
         <span class="nl-spark" style="left:86%; top:76%; animation-delay:3.1s; animation-duration:6.6s;"></span>
-        <span class="nl-spark" style="left:16%; top:46%; animation-delay:2.7s; animation-duration:7.1s;"></span>
-        <span class="nl-spark" style="left:82%; top:44%; animation-delay:0.5s; animation-duration:6.4s;"></span>
     </div>
     """, unsafe_allow_html=True)
 
@@ -933,7 +1080,7 @@ if st.session_state.usuario_logado is None:
     st.stop()
 
 # ==============================================================================
-# CSS DO PORTAL LOGADO (VIDRO FOSCO + MICRO-ANIMAÇÕES + TABULAR-NUMS + AVATARES)
+# CSS DO PORTAL LOGADO
 # ==============================================================================
 st.markdown(f"""
 <style>
@@ -972,7 +1119,7 @@ label p, .stSelectbox label p, .stTextInput label p, .stNumberInput label p, .st
     color: {tema["text_main"]} !important;
 }}
 
-/* --- TIPOGRAFIA TABULAR GLOBAL PARA VALORES E PORCENTAGENS --- */
+/* --- TIPOGRAFIA TABULAR --- */
 .tabular-num,
 .hero-value,
 .hero-sub,
@@ -986,7 +1133,7 @@ svg text {{
     font-feature-settings: "tnum" 1, "cv05" 1 !important;
 }}
 
-/* --- MICRO-ANIMAÇÕES DE ENTRADA E HOVER --- */
+/* --- ANIMAÇÕES & SKELETON LOADING --- */
 @keyframes cardFadeUp {{
     0% {{ opacity: 0; transform: translateY(10px); }}
     100% {{ opacity: 1; transform: translateY(0); }}
@@ -997,7 +1144,19 @@ svg text {{
     50% {{ transform: scale(1.15); opacity: 0.85; box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }}
 }}
 
-/* --- STATUS CLOUD SYNC NO CABEÇALHO --- */
+@keyframes skeletonShimmer {{
+    0% {{ background-position: -200% 0; }}
+    100% {{ background-position: 200% 0; }}
+}}
+
+.skel-box {{
+    border-radius: 22px;
+    background: linear-gradient(90deg, {tema["skel_base"]} 25%, {tema["skel_shine"]} 50%, {tema["skel_base"]} 75%);
+    background-size: 200% 100%;
+    animation: skeletonShimmer 1.3s infinite linear;
+}}
+
+/* --- STATUS CLOUD SYNC --- */
 .cloud-sync-pill {{
     display: inline-flex;
     align-items: center;
@@ -1023,7 +1182,7 @@ svg text {{
     animation: cloudPulse 2.4s infinite ease-in-out;
 }}
 
-/* --- CABEÇALHO COM DARK MODE + PRIVACIDADE + MONOGRAMA N|R --- */
+/* --- CABEÇALHO --- */
 div[data-testid="stHorizontalBlock"]:has(#header-row-marker) {{
     display: flex !important;
     flex-direction: row !important;
@@ -1128,7 +1287,49 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
 }}
 
-/* --- ESTILO EXTRATO BANCÁRIO COM AVATARES R / N / N&R --- */
+/* --- CALENDÁRIO VISUAL DE VENCIMENTOS --- */
+.cal-grid {{
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+}}
+.cal-dow {{
+    text-align: center;
+    font-size: 10px;
+    font-weight: 800;
+    color: {tema["text_muted"]};
+    padding-bottom: 4px;
+}}
+.cal-cell {{
+    border-radius: 12px;
+    padding: 6px 4px;
+    min-height: 46px;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid {tema["row_border"]};
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+}}
+.cal-today {{
+    border: 2px solid {tema["primaria"]} !important;
+    background: {tema["tag_bg"]} !important;
+}}
+.cal-dot-row {{
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+    justify-content: center;
+}}
+.cal-dot {{
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+}}
+
+/* --- EXTRATO BANCÁRIO & COMPROVANTE (BOTTOM SHEET / RECIBO) --- */
 .bank-day-header {{
     display: flex;
     justify-content: space-between;
@@ -1233,7 +1434,29 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     text-align: right;
 }}
 
-/* --- CARD DETECTOR DE ASSINATURAS & GASTOS FANTASMAS --- */
+/* --- RECIBO ESTILIZADO (COMPROVANTE DIGITAL) --- */
+.receipt-sheet {{
+    background: linear-gradient(180deg, rgba(254, 252, 232, 0.96) 0%, rgba(255, 255, 255, 0.96) 100%);
+    color: #0F172A;
+    border-radius: 20px;
+    padding: 18px 20px;
+    border: 1.5px dashed #C59B27;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+    margin-bottom: 12px;
+    animation: cardFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}}
+.receipt-row {{
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    border-bottom: 1px dotted #CBD5E1;
+    font-size: 12.5px;
+}}
+.receipt-row:last-child {{
+    border-bottom: none;
+}}
+
+/* --- DETECTOR DE ASSINATURAS --- */
 .ghost-alert-card {{
     background: linear-gradient(135deg, rgba(254, 243, 199, 0.94) 0%, rgba(253, 230, 138, 0.92) 100%);
     backdrop-filter: blur(14px);
@@ -1259,7 +1482,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     padding-bottom: 0;
 }}
 
-/* --- CARTÃO DE CRÉDITO FÍSICO METÁLICO --- */
+/* --- CARTÃO DE CRÉDITO FÍSICO --- */
 .physical-cc-card {{
     border-radius: 22px;
     padding: 20px 22px;
@@ -1276,17 +1499,11 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     transform: translateY(-3px) scale(1.01);
     box-shadow: 0 20px 38px rgba(0, 0, 0, 0.32);
 }}
-.cc-roberto {{
-    background: linear-gradient(135deg, #0F172A 0%, #0b3b60 55%, #1E3A8A 100%);
-}}
-.cc-nathalia {{
-    background: linear-gradient(135deg, #2E1065 0%, #6D28D9 55%, #9333EA 100%);
-}}
-.cc-ambos {{
-    background: linear-gradient(135deg, #1C1917 0%, #78350F 55%, #B45309 100%);
-}}
+.cc-roberto {{ background: linear-gradient(135deg, #0F172A 0%, #0b3b60 55%, #1E3A8A 100%); }}
+.cc-nathalia {{ background: linear-gradient(135deg, #2E1065 0%, #6D28D9 55%, #9333EA 100%); }}
+.cc-ambos {{ background: linear-gradient(135deg, #1C1917 0%, #78350F 55%, #B45309 100%); }}
 
-/* --- SELO CONQUISTA DOURADO --- */
+/* --- SELO CONQUISTA & CARIMBO --- */
 .badge-conquista {{
     display: flex;
     align-items: center;
@@ -1305,7 +1522,6 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
 }}
 
-/* --- CARIMBO DE ALERTA + SIRENES --- */
 @keyframes sirenFlash {{
     0%, 100% {{ transform: scale(1) rotate(-8deg); opacity: 1; }}
     50% {{ transform: scale(1.22) rotate(8deg); opacity: 0.7; }}
@@ -1315,7 +1531,6 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     70% {{ transform: scale(0.97) rotate(-2deg); opacity: 1; }}
     100% {{ transform: scale(1) rotate(-2.5deg); opacity: 1; }}
 }}
-
 .stamp-alert-wrapper {{
     display: flex;
     justify-content: center;
@@ -1376,7 +1591,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     margin-bottom: 12px;
 }}
 
-/* --- CARTÕES DE RESUMO COM VIDRO FOSCO, MICRO-ANIMAÇÕES E ALTO CONTRASTE --- */
+/* --- CARTÕES HERO & WATER --- */
 .hero-card {{
     border-radius: 22px;
     padding: 16px 14px;
@@ -1564,9 +1779,7 @@ div[data-testid="stHorizontalBlock"]:has(#header-row-marker) > div:nth-child(4) 
     color: {tema["tag_text"]};
 }}
 
-.stProgress > div > div > div > div {{ background-color: {tema["primaria"]} !important; }}
-
-div.stButton > button {{
+div.stButton > button, div.stDownloadButton > button {{
     width: 100%;
     border-radius: 14px;
     font-weight: 700;
@@ -1576,7 +1789,7 @@ div.stButton > button {{
     color: {tema["primaria"]};
     transition: transform 0.16s ease, background-color 0.16s ease;
 }}
-div.stButton > button:hover {{
+div.stButton > button:hover, div.stDownloadButton > button:hover {{
     background-color: {tema["btn_hover_bg"]};
     border-color: {tema["primaria"]};
     transform: translateY(-1px);
@@ -1587,7 +1800,7 @@ div.stButton > button[kind="primary"] {{
     border: none !important;
 }}
 
-/* --- 4 FILTROS ALINHADOS NA MESMA LINHA --- */
+/* --- 4 FILTROS --- */
 div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) {{
     display: grid !important;
     grid-template-columns: repeat(4, 1fr) !important;
@@ -1609,7 +1822,7 @@ div[data-testid="stHorizontalBlock"]:has(#top-filters-marker) div[data-testid="e
     display: none !important;
 }}
 
-/* --- BARRA INFERIOR TRANSLÚCIDA ACIMA DO RODAPÉ --- */
+/* --- BARRA INFERIOR TRANSLÚCIDA --- */
 div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) {{
     position: fixed !important;
     bottom: 56px !important;
@@ -1696,7 +1909,7 @@ div[data-testid="stHorizontalBlock"]:has(#bottom-nav-marker) button p {{
 """, unsafe_allow_html=True)
 
 # ==============================================================================
-# PORTAL LOGADO & CONEXÃO COM CACHE
+# SKELETON LOADING + CONEXÃO COM GOOGLE SHEETS
 # ==============================================================================
 if "pagina_atual" not in st.session_state:
     st.session_state.pagina_atual = "Início"
@@ -1731,6 +1944,23 @@ def carregar_todas_abas():
     hora_sync = datetime.now().strftime("%H:%M")
     return df_l, df_c, df_m, df_o, hora_sync
 
+skeleton_placeholder = st.empty()
+if "dados_ja_carregados" not in st.session_state:
+    skeleton_placeholder.markdown(
+        '<div style="margin-top:12px;">'
+        '<div class="skel-box" style="height:48px; width:65%; margin-bottom:16px;"></div>'
+        '<div class="grid-2">'
+        '<div class="skel-box" style="height:124px;"></div>'
+        '<div class="skel-box" style="height:124px;"></div>'
+        '</div>'
+        '<div class="grid-2">'
+        '<div class="skel-box" style="height:225px;"></div>'
+        '<div class="skel-box" style="height:225px;"></div>'
+        '</div>'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
 try:
     sheet = conectar_planilha()
     ws_lanc = sheet.worksheet("Lancamentos")
@@ -1738,12 +1968,11 @@ try:
     ws_metas = sheet.worksheet("Metas_Cartoes")
     ws_orc = sheet.worksheet("Orcamentos")
     df_lanc, df_contas, df_metas, df_orc, hora_sync_cloud = carregar_todas_abas()
+    st.session_state.dados_ja_carregados = True
+    skeleton_placeholder.empty()
 except Exception:
-    msg_erro_api = (
-        "⚠️ O servidor do Google Sheets atingiu o limite temporário "
-        "de consultas ou oscilou. Aguarde alguns segundos e clique abaixo."
-    )
-    st.warning(msg_erro_api)
+    skeleton_placeholder.empty()
+    st.warning("⚠️ O servidor do Google Sheets oscilou. Aguarde alguns segundos e clique abaixo.")
     if st.button("🔄 Tentar novamente", type="primary"):
         st.cache_data.clear()
         st.cache_resource.clear()
@@ -1855,7 +2084,7 @@ if not df_contas.empty and "Mes_Atualizado" in df_contas.columns:
 
 alertas_fantasmas = detectar_assinaturas_fantasmas(df_lanc, df_contas, hoje)
 
-# --- CABEÇALHO COM CLOUD SYNC + DARK MODE + PRIVACIDADE + MONOGRAMA N|R ---
+# --- CABEÇALHO ---
 h_col1, h_col_dark, h_col_priv, h_col2 = st.columns([4.0, 0.5, 0.5, 1])
 with h_col1:
     st.markdown('<span id="header-row-marker"></span>', unsafe_allow_html=True)
@@ -1883,7 +2112,7 @@ with h_col2:
         st.session_state.pagina_atual = "Início"
         st.rerun()
 
-# --- 4 FILTROS: DIA, MÊS, ANO, USUÁRIO ---
+# --- 4 FILTROS ---
 f_dia_col, f_mes_col, f_ano_col, f_user_col = st.columns(4)
 
 with f_dia_col:
@@ -1999,7 +2228,7 @@ if orcamento_total > 0 and filtro_mes == mes_atual and not df_lanc.empty:
             semana_na_meta = True
 
 # ==============================================================================
-# PÁGINA 1: INÍCIO (CARTÕES COM MICRO-DETALHES, ANÉIS E VIDRO FOSCO)
+# PÁGINA 1: INÍCIO (COM ANIMAÇÃO ODÔMETRO JS NOS VALORES HERO)
 # ==============================================================================
 if st.session_state.pagina_atual == "Início":
     lbl_dia_titulo = (
@@ -2068,6 +2297,9 @@ if st.session_state.pagina_atual == "Início":
     cls_fill_dia = "water-fill water-fill-red" if estourou_dia else "water-fill"
     cls_fill_mes = "water-fill water-fill-red" if estourou_mes else "water-fill"
 
+    attr_od_dia = f'data-target="{liberado_dia:.2f}"' if not st.session_state.modo_privacidade else ""
+    attr_od_mes = f'data-target="{liberado_mes:.2f}"' if not st.session_state.modo_privacidade else ""
+
     html_inicio = (
         f'{carimbo_html}'
         '<div class="grid-2">'
@@ -2075,7 +2307,7 @@ if st.session_state.pagina_atual == "Início":
         '<div class="hero-top-row">'
         '<div style="min-width:0;">'
         f'<div class="hero-label">LIBERADO ({lbl_dia_titulo})</div>'
-        f'<div class="hero-value">{fmt_brl(liberado_dia)}</div>'
+        f'<div class="hero-value" {attr_od_dia}>{fmt_brl(liberado_dia)}</div>'
         f'<div class="hero-sub">Cota: {fmt_brl(cota_diaria_total)}</div>'
         '</div>'
         f'{anel_hero_dia}'
@@ -2089,7 +2321,7 @@ if st.session_state.pagina_atual == "Início":
         '<div class="hero-top-row">'
         '<div style="min-width:0;">'
         f'<div class="hero-label">LIBERADO ({filtro_mes_num}/{filtro_ano})</div>'
-        f'<div class="hero-value">{fmt_brl(liberado_mes)}</div>'
+        f'<div class="hero-value" {attr_od_mes}>{fmt_brl(liberado_mes)}</div>'
         f'<div class="hero-sub">Teto: {fmt_brl(orcamento_total)}</div>'
         '</div>'
         f'{anel_hero_mes}'
@@ -2126,13 +2358,72 @@ if st.session_state.pagina_atual == "Início":
         '</div>'
     )
     st.markdown(html_inicio, unsafe_allow_html=True)
+    injetar_odometro_js(not st.session_state.modo_privacidade)
 
 # ==============================================================================
-# PÁGINA 2: CONTAS FIXAS + DETECTOR DE ASSINATURAS FANTASMAS
+# PÁGINA 2: CONTAS FIXAS + CALENDÁRIO VISUAL DE VENCIMENTOS + DETECTOR
 # ==============================================================================
 elif st.session_state.pagina_atual == "Contas":
-    st.markdown('<div class="section-kicker">PAINEL OPERACIONAL</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Contas Fixas (Duplo clique para baixar)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-kicker">PAINEL OPERACIONAL & FLUXO DE CAIXA</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Calendário de Vencimentos & Contas Fixas</div>', unsafe_allow_html=True)
+
+    # --- CALENDÁRIO VISUAL MENSAL ---
+    if not df_c_filt.empty:
+        total_fixas = float(df_c_filt["Valor_Previsto"].sum())
+        total_pagas = float(df_c_filt[df_c_filt["Status_Mes"].astype(str).str.strip() == "Pago"]["Valor_Previsto"].sum())
+        total_pendentes = max(total_fixas - total_pagas, 0.0)
+
+        cal_obj = calendar.Calendar(firstweekday=6)
+        semanas_mes = cal_obj.monthdayscalendar(int(filtro_ano), int(filtro_mes_num))
+
+        contas_por_dia = {}
+        for _, rc in df_c_filt.iterrows():
+            d_v = int(pd.to_numeric(rc["Dia_Vencimento"], errors="coerce") or 1)
+            contas_por_dia.setdefault(d_v, []).append(rc)
+
+        html_cal = (
+            '<div class="white-card" style="padding:14px 16px;">'
+            '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">'
+            f'<span style="font-size:11px; font-weight:800; color:{tema["kicker"]};">📅 CALENDÁRIO DE VENCIMENTOS ({filtro_mes_num}/{filtro_ano})</span>'
+            f'<span class="tabular-num" style="font-size:11px; font-weight:700; color:{tema["text_muted"]};">A pagar: {fmt_brl(total_pendentes)}</span>'
+            '</div>'
+            '<div class="cal-grid">'
+            '<div class="cal-dow">DOM</div><div class="cal-dow">SEG</div><div class="cal-dow">TER</div>'
+            '<div class="cal-dow">QUA</div><div class="cal-dow">QUI</div><div class="cal-dow">SEX</div><div class="cal-dow">SÁB</div>'
+        )
+        for sem in semanas_mes:
+            for d_num in sem:
+                if d_num == 0:
+                    html_cal += '<div style="min-height:46px;"></div>'
+                else:
+                    eh_hoje_c = (d_num == hoje.day and filtro_mes == mes_atual)
+                    cls_cell = "cal-cell cal-today" if eh_hoje_c else "cal-cell"
+                    dots_html = ""
+                    for item_c in contas_por_dia.get(d_num, []):
+                        pg = str(item_c["Status_Mes"]).strip() == "Pago"
+                        if pg:
+                            cor_d = "#10B981"
+                        elif filtro_mes == mes_atual and hoje.day > d_num:
+                            cor_d = "#DC2626"
+                        else:
+                            cor_d = "#F59E0B"
+                        dots_html += f'<span class="cal-dot" style="background:{cor_d};" title="{item_c["Conta"]}"></span>'
+                    html_cal += (
+                        f'<div class="{cls_cell}">'
+                        f'<span class="tabular-num" style="font-size:11px; font-weight:800;">{d_num:02d}</span>'
+                        f'<div class="cal-dot-row">{dots_html}</div>'
+                        '</div>'
+                    )
+        html_cal += (
+            '</div>'
+            '<div style="display:flex; gap:14px; justify-content:center; margin-top:10px; font-size:10.5px; font-weight:700;">'
+            '<span><span class="cal-dot" style="background:#10B981;"></span> Pago</span>'
+            '<span><span class="cal-dot" style="background:#F59E0B;"></span> Agendado</span>'
+            '<span><span class="cal-dot" style="background:#DC2626;"></span> Vencido</span>'
+            '</div>'
+            '</div>'
+        )
+        st.markdown(html_cal, unsafe_allow_html=True)
 
     if alertas_fantasmas:
         html_ghost = (
@@ -2307,7 +2598,7 @@ elif st.session_state.pagina_atual == "Contas":
                         st.rerun()
 
 # ==============================================================================
-# PÁGINA 3: LANÇAR (SMART INPUT POR FRASE NATURAL + OCR COMPROVANTE + FORMULÁRIO)
+# PÁGINA 3: LANÇAR
 # ==============================================================================
 elif st.session_state.pagina_atual == "Lançar":
     st.markdown('<div class="section-kicker">REGISTRO INTELIGENTE</div>', unsafe_allow_html=True)
@@ -2537,7 +2828,7 @@ elif st.session_state.pagina_atual == "Lançar":
     st.markdown('</div>', unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 4: EXTRATO BANCÁRIO COM IDENTIDADE DUAL R / N, BALANÇO & IMPORTAÇÃO
+# PÁGINA 4: EXTRATO BANCÁRIO + COMPROVANTE ESTILIZADO (DRAWER / RECIBO)
 # ==============================================================================
 elif st.session_state.pagina_atual == "Extrato":
     st.markdown('<div class="section-kicker">EXTRATO DA CONTA</div>', unsafe_allow_html=True)
@@ -2601,105 +2892,6 @@ elif st.session_state.pagina_atual == "Extrato":
     )
     st.markdown(html_balanco, unsafe_allow_html=True)
 
-    if alertas_fantasmas:
-        with st.expander(f"👻 {len(alertas_fantasmas)} Assinaturas / Gastos Fantasmas Detectados nos Últimos 90 Dias"):
-            for al in alertas_fantasmas:
-                st.markdown(
-                    f"**{al['nome']}** — {fmt_brl(al['valor'])}/mês ({al['responsavel']})  \n"
-                    f"<span style='font-size:12px; color:#D97706;'>{al['motivo']}</span>",
-                    unsafe_allow_html=True
-                )
-
-    with st.expander("📥 Importar Fatura CSV / OFX do Banco (Conciliação em Lote)"):
-        arq_fatura = st.file_uploader(
-            "Suba o arquivo .csv ou .ofx exportado do Nubank, Itaú, BTG ou Inter",
-            type=["csv", "ofx"],
-            key="uploader_fatura_csv"
-        )
-        imp_resp = st.selectbox("Titular da fatura", ["Roberto", "Nathalia", "Ambos"], key="imp_resp_sel")
-        imp_pag = st.selectbox("Forma de pagamento", ["Cartão Crédito", "Conta Conjunta", "Pix", "Débito"], key="imp_pag_sel")
-
-        if arq_fatura is not None:
-            novos_itens_lote = []
-            existentes_set = set()
-            if not df_lanc.empty:
-                for _, r_ex in df_lanc.iterrows():
-                    chave_ex = f"{str(r_ex['Data']).strip()[:10]}|{str(r_ex['Descricao']).strip().lower()}|{round(float(r_ex['Valor']), 2)}"
-                    existentes_set.add(chave_ex)
-
-            nome_f = arq_fatura.name.lower()
-            conteudo_str = arq_fatura.getvalue().decode("utf-8", errors="ignore")
-
-            if nome_f.endswith(".ofx"):
-                blocos = re.findall(r"<STMTTRN>(.*?)</STMTTRN>", conteudo_str, flags=re.DOTALL | re.IGNORECASE)
-                for b in blocos:
-                    m_dt = re.search(r"<DTPOSTED>(\d{8})", b)
-                    m_vl = re.search(r"<TRNAMT>([-0-9.,]+)", b)
-                    m_nm = re.search(r"<MEMO>([^\r\n<]+)", b)
-                    if m_dt and m_vl:
-                        dt_s = f"{m_dt.group(1)[:4]}-{m_dt.group(1)[4:6]}-{m_dt.group(1)[6:8]}"
-                        v_raw = float(m_vl.group(1).replace(",", "."))
-                        tipo_i = "Receita" if v_raw > 0 else "Despesa"
-                        v_abs = round(abs(v_raw), 2)
-                        desc_i = (m_nm.group(1).strip() if m_nm else "Lançamento OFX")[:50]
-                        chave_i = f"{dt_s}|{desc_i.lower()}|{v_abs}"
-                        if chave_i not in existentes_set and v_abs > 0:
-                            cat_s, _ = sugerir_categoria_pagamento(desc_i, df_lanc)
-                            novos_itens_lote.append([dt_s, dt_s[:7], tipo_i, cat_s or "Outros", desc_i, v_abs])
-            else:
-                sep = ";" if ";" in conteudo_str.splitlines()[0] else ","
-                df_csv_imp = pd.read_csv(io.StringIO(conteudo_str), sep=sep)
-                cols_lower = {c.lower().strip(): c for c in df_csv_imp.columns}
-                col_dt = next((cols_lower[k] for k in cols_lower if "data" in k or "date" in k), None)
-                col_ds = next((cols_lower[k] for k in cols_lower if "desc" in k or "title" in k or "estab" in k or "hist" in k), None)
-                col_vl = next((cols_lower[k] for k in cols_lower if "val" in k or "amount" in k), None)
-
-                if col_dt and col_ds and col_vl:
-                    for _, r_csv in df_csv_imp.iterrows():
-                        raw_d = str(r_csv[col_dt]).strip()[:10]
-                        if "/" in raw_d:
-                            p_d = raw_d.split("/")
-                            dt_s = f"{p_d[2]}-{p_d[1].zfill(2)}-{p_d[0].zfill(2)}" if len(p_d) == 3 else hoje.strftime("%Y-%m-%d")
-                        else:
-                            dt_s = raw_d
-                        v_num = limpar_valor(r_csv[col_vl])
-                        if v_num == 0:
-                            continue
-                        v_abs = round(abs(v_num), 2)
-                        desc_i = str(r_csv[col_ds]).strip()[:55]
-                        chave_i = f"{dt_s}|{desc_i.lower()}|{v_abs}"
-                        if chave_i not in existentes_set:
-                            cat_s, _ = sugerir_categoria_pagamento(desc_i, df_lanc)
-                            novos_itens_lote.append([dt_s, dt_s[:7], "Despesa", cat_s or "Outros", desc_i, v_abs])
-
-            st.info(f"Foram encontrados **{len(novos_itens_lote)} novos lançamentos** inéditos (duplicados ignorados automaticamente).")
-            if novos_itens_lote and st.button(f"⚡ Importar {len(novos_itens_lote)} Lançamentos Agora", type="primary"):
-                base_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
-                linhas_plan = []
-                soma_cartao_mes = 0.0
-                for idx_n, item in enumerate(novos_itens_lote):
-                    if item[2] == "Despesa" and imp_pag == "Cartão Crédito" and item[1] == mes_atual:
-                        soma_cartao_mes += item[5]
-                    linhas_plan.append([
-                        base_id + idx_n,
-                        item[0],
-                        item[1],
-                        item[2],
-                        item[3],
-                        item[4],
-                        item[5],
-                        imp_resp,
-                        imp_pag,
-                        "Realizado"
-                    ])
-                ws_lanc.append_rows(linhas_plan, value_input_option="USER_ENTERED")
-                if soma_cartao_mes > 0:
-                    atualizar_fatura_cartao(df_metas, ws_metas, imp_resp, soma_cartao_mes)
-                st.cache_data.clear()
-                st.success(f"{len(linhas_plan)} lançamentos importados com sucesso!")
-                time.sleep(0.7)
-                st.rerun()
-
     df_l_exibir = df_l_filt.copy()
     if not df_l_exibir.empty:
         b_col1, b_col2, b_col3 = st.columns([2, 1.3, 1.3])
@@ -2718,153 +2910,156 @@ elif st.session_state.pagina_atual == "Extrato":
         if pag_ext_sel != "Todas":
             df_l_exibir = df_l_exibir[df_l_exibir["Forma_Pagamento"].astype(str) == pag_ext_sel]
 
+    # --- CARTÃO DE COMPROVANTE DIGITAL (INSPEÇÃO, DUPLICAÇÃO, EDIÇÃO E ESTORNO) ---
     if not df_l_exibir.empty:
-        with st.expander("✏️ Editar ou Excluir Lançamento"):
-            df_l_ord_edit = df_l_exibir.sort_values(by="Data", ascending=False)
-            opcoes_l = {}
-            for idx_l, r_l in df_l_ord_edit.iterrows():
-                sinal_l = "+" if str(r_l["Tipo"]).strip() == "Receita" else "-"
-                rotulo_l = (
-                    f"{r_l['Data']} | {r_l['Descricao']} "
-                    f"({sinal_l} {fmt_brl(r_l['Valor'])}) [ID {r_l['ID']}]"
-                )
-                opcoes_l[rotulo_l] = idx_l
-
-            sel_l = st.selectbox("Selecione o lançamento", list(opcoes_l.keys()))
-            idx_sel_l = opcoes_l[sel_l]
-            row_sel_l = df_lanc.loc[idx_sel_l]
-
-            with st.form("form_editar_lancamento"):
-                ed_l_desc = st.text_input("Descrição", value=str(row_sel_l["Descricao"]))
-                ce1, ce2 = st.columns(2)
-                ed_l_val = ce1.number_input(
-                    "Valor (R$)",
-                    min_value=0.01,
-                    value=max(float(row_sel_l["Valor"]), 0.01),
-                    step=10.0,
-                    format="%.2f"
-                )
-                cats_l = [
-                    "Alimentação", "Restaurante/Lazer", "Moradia", "Transporte",
-                    "Saúde", "Assinaturas", "Salário/Renda", "Outros"
-                ]
-                cat_atual_l = str(row_sel_l["Categoria"]).strip()
-                if cat_atual_l not in cats_l:
-                    cats_l.append(cat_atual_l)
-                ed_l_cat = ce2.selectbox("Categoria", cats_l, index=cats_l.index(cat_atual_l))
-
-                ce3, ce4 = st.columns(2)
-                resps_l = ["Nathalia", "Roberto", "Ambos"]
-                resp_atual_l = str(row_sel_l["Responsavel"]).strip()
-                if resp_atual_l not in resps_l:
-                    resps_l.append(resp_atual_l)
-                ed_l_resp = ce3.selectbox("Responsável", resps_l, index=resps_l.index(resp_atual_l))
-
-                pags_l = ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"]
-                pag_atual_l = str(row_sel_l["Forma_Pagamento"]).strip()
-                if pag_atual_l not in pags_l:
-                    pags_l.append(pag_atual_l)
-                ed_l_pag = ce4.selectbox("Pagamento", pags_l, index=pags_l.index(pag_atual_l))
-
-                try:
-                    dt_padrao_l = datetime.strptime(str(row_sel_l["Data"]).strip()[:10], "%Y-%m-%d").date()
-                except Exception:
-                    dt_padrao_l = hoje.date()
-                ed_l_data = st.date_input("Data", value=dt_padrao_l)
-
-                btn_salvar_l = st.form_submit_button("💾 Salvar Alterações", type="primary")
-                if btn_salvar_l:
-                    if ed_l_desc.strip():
-                        linha_plan = int(idx_sel_l) + 2
-                        ws_lanc.update(
-                            f"B{linha_plan}:I{linha_plan}",
-                            [[
-                                ed_l_data.strftime("%Y-%m-%d"),
-                                ed_l_data.strftime("%Y-%m"),
-                                str(row_sel_l["Tipo"]).strip(),
-                                ed_l_cat,
-                                ed_l_desc.strip(),
-                                round(float(ed_l_val), 2),
-                                ed_l_resp,
-                                ed_l_pag
-                            ]],
-                            value_input_option="USER_ENTERED"
-                        )
-                        st.cache_data.clear()
-                        st.success("Lançamento atualizado!")
-                        time.sleep(0.5)
-                        st.rerun()
-                    else:
-                        st.warning("A descrição não pode ficar vazia.")
-
-            aguardando_del = (st.session_state.confirmar_id == f"del_lanc_{idx_sel_l}")
-            lbl_del = (
-                "⚡ Clique novamente para CONFIRMAR EXCLUSÃO!"
-                if aguardando_del
-                else "🗑️ Excluir Apenas Este Lançamento (2x)"
+        df_l_ord_edit = df_l_exibir.sort_values(by="Data", ascending=False)
+        opcoes_l = {"— Selecione uma transação para abrir o Comprovante / Editar —": None}
+        for idx_l, r_l in df_l_ord_edit.iterrows():
+            sinal_l = "+" if str(r_l["Tipo"]).strip() == "Receita" else "-"
+            rotulo_l = (
+                f"{r_l['Data']} | {r_l['Descricao']} "
+                f"({sinal_l} {fmt_brl(r_l['Valor'])}) [ID {r_l['ID']}]"
             )
-            if st.button(lbl_del, key=f"btn_del_lanc_{idx_sel_l}"):
-                if checar_duplo_clique(f"del_lanc_{idx_sel_l}"):
+            opcoes_l[rotulo_l] = idx_l
+
+        sel_l = st.selectbox("🧾 Comprovante & Ações Rápidas", list(opcoes_l.keys()))
+        idx_sel_l = opcoes_l[sel_l]
+
+        if idx_sel_l is not None:
+            row_sel_l = df_lanc.loc[idx_sel_l]
+            resp_rec = str(row_sel_l["Responsavel"]).strip()
+            badge_rec_bg = "#0b3b60" if resp_rec == "Roberto" else ("#6D28D9" if resp_rec == "Nathalia" else "#9A7420")
+            sinal_rec = "+" if str(row_sel_l["Tipo"]).strip() == "Receita" else "-"
+
+            html_recibo = (
+                '<div class="receipt-sheet">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">'
+                '<span style="font-size:10.5px; font-weight:900; letter-spacing:1.2px; color:#9A7420;">🧾 COMPROVANTE DIGITAL N & R</span>'
+                f'<span style="background:{badge_rec_bg}; color:#FFF; font-size:10px; font-weight:800; padding:2px 9px; border-radius:999px;">{resp_rec}</span>'
+                '</div>'
+                f'<div style="font-size:18px; font-weight:800; color:#0F172A; margin-bottom:2px;">{row_sel_l["Descricao"]}</div>'
+                f'<div class="tabular-num" style="font-size:24px; font-weight:900; color:{badge_rec_bg}; margin-bottom:10px;">{sinal_rec} {fmt_brl(row_sel_l["Valor"])}</div>'
+                f'<div class="receipt-row"><span>Data do Lançamento</span><strong>{row_sel_l["Data"]}</strong></div>'
+                f'<div class="receipt-row"><span>Categoria</span><strong>{row_sel_l["Categoria"]}</strong></div>'
+                f'<div class="receipt-row"><span>Meio de Pagamento</span><strong>{row_sel_l["Forma_Pagamento"]}</strong></div>'
+                f'<div class="receipt-row"><span>Identificador Cloud</span><strong>#{row_sel_l["ID"]}</strong></div>'
+                '</div>'
+            )
+            st.markdown(html_recibo, unsafe_allow_html=True)
+
+            act1, act2 = st.columns(2)
+            with act1:
+                if st.button("📋 Duplicar Hoje (1 Clique)", key=f"dup_tx_{idx_sel_l}", type="primary"):
+                    novo_id = int(pd.to_numeric(df_lanc["ID"], errors="coerce").max() + 1) if not df_lanc.empty else 1
+                    ws_lanc.append_row(
+                        [
+                            novo_id,
+                            hoje.strftime("%Y-%m-%d"),
+                            mes_atual,
+                            str(row_sel_l["Tipo"]).strip(),
+                            str(row_sel_l["Categoria"]).strip(),
+                            str(row_sel_l["Descricao"]).strip(),
+                            round(float(row_sel_l["Valor"]), 2),
+                            resp_rec,
+                            str(row_sel_l["Forma_Pagamento"]).strip(),
+                            "Realizado"
+                        ],
+                        value_input_option="USER_ENTERED"
+                    )
                     if (
                         str(row_sel_l["Tipo"]).strip() == "Despesa"
                         and str(row_sel_l["Forma_Pagamento"]).strip() == "Cartão Crédito"
-                        and str(row_sel_l["Mes_Referencia"]).strip() == mes_atual
                     ):
-                        atualizar_fatura_cartao(
-                            df_metas, ws_metas, row_sel_l["Responsavel"], -float(row_sel_l["Valor"])
-                        )
-                    ws_lanc.delete_rows(int(idx_sel_l) + 2)
+                        atualizar_fatura_cartao(df_metas, ws_metas, resp_rec, float(row_sel_l["Valor"]))
                     st.cache_data.clear()
-                    st.success("Lançamento excluído com sucesso!")
+                    st.success("Lançamento duplicado na data de hoje!")
                     time.sleep(0.5)
                     st.rerun()
-                else:
-                    st.rerun()
 
-            desc_str_sel = str(row_sel_l["Descricao"]).strip()
-            match_parc = re.match(r"^(.*)\s+\((\d+)/(\d+)\)$", desc_str_sel)
-            if match_parc:
-                prefixo_parc = match_parc.group(1).strip()
-                num_parc_atual = int(match_parc.group(2))
-                total_parcs = int(match_parc.group(3))
+            with act2:
+                aguardando_del = (st.session_state.confirmar_id == f"del_lanc_{idx_sel_l}")
+                lbl_del = (
+                    "⚡ Confirmar Estorno/Exclusão!"
+                    if aguardando_del
+                    else "🗑️ Estornar / Excluir (2x)"
+                )
+                if st.button(lbl_del, key=f"btn_del_lanc_{idx_sel_l}"):
+                    if checar_duplo_clique(f"del_lanc_{idx_sel_l}"):
+                        if (
+                            str(row_sel_l["Tipo"]).strip() == "Despesa"
+                            and str(row_sel_l["Forma_Pagamento"]).strip() == "Cartão Crédito"
+                            and str(row_sel_l["Mes_Referencia"]).strip() == mes_atual
+                        ):
+                            atualizar_fatura_cartao(
+                                df_metas, ws_metas, row_sel_l["Responsavel"], -float(row_sel_l["Valor"])
+                            )
+                        ws_lanc.delete_rows(int(idx_sel_l) + 2)
+                        st.cache_data.clear()
+                        st.success("Lançamento estornado!")
+                        time.sleep(0.5)
+                        st.rerun()
+                    else:
+                        st.rerun()
 
-                indices_restantes = []
-                for idx_all, r_all in df_lanc.iterrows():
-                    m_all = re.match(r"^(.*)\s+\((\d+)/(\d+)\)$", str(r_all["Descricao"]).strip())
-                    if (
-                        m_all
-                        and m_all.group(1).strip() == prefixo_parc
-                        and int(m_all.group(3)) == total_parcs
-                        and int(m_all.group(2)) >= num_parc_atual
-                        and str(r_all["Responsavel"]).strip() == str(row_sel_l["Responsavel"]).strip()
-                    ):
-                        indices_restantes.append(int(idx_all))
-
-                if len(indices_restantes) > 1:
-                    aguardando_lote = (st.session_state.confirmar_id == f"del_lote_{idx_sel_l}")
-                    lbl_lote = (
-                        f"⚡ CONFIRMAR EXCLUSÃO DE {len(indices_restantes)} PARCELAS!"
-                        if aguardando_lote
-                        else f"🗑️ Excluir Todas as {len(indices_restantes)} Parcelas Restantes (2x)"
+            with st.expander("✏️ Editar Campos deste Comprovante"):
+                with st.form("form_editar_lancamento"):
+                    ed_l_desc = st.text_input("Descrição", value=str(row_sel_l["Descricao"]))
+                    ce1, ce2 = st.columns(2)
+                    ed_l_val = ce1.number_input(
+                        "Valor (R$)",
+                        min_value=0.01,
+                        value=max(float(row_sel_l["Valor"]), 0.01),
+                        step=10.0,
+                        format="%.2f"
                     )
-                    if st.button(lbl_lote, key=f"btn_del_lote_{idx_sel_l}"):
-                        if checar_duplo_clique(f"del_lote_{idx_sel_l}"):
-                            for idx_del in sorted(indices_restantes, reverse=True):
-                                r_del = df_lanc.loc[idx_del]
-                                if (
-                                    str(r_del["Tipo"]).strip() == "Despesa"
-                                    and str(r_del["Forma_Pagamento"]).strip() == "Cartão Crédito"
-                                    and str(r_del["Mes_Referencia"]).strip() == mes_atual
-                                ):
-                                    atualizar_fatura_cartao(
-                                        df_metas, ws_metas, r_del["Responsavel"], -float(r_del["Valor"])
-                                    )
-                                ws_lanc.delete_rows(idx_del + 2)
+                    cats_l = [
+                        "Alimentação", "Restaurante/Lazer", "Moradia", "Transporte",
+                        "Saúde", "Assinaturas", "Salário/Renda", "Outros"
+                    ]
+                    cat_atual_l = str(row_sel_l["Categoria"]).strip()
+                    if cat_atual_l not in cats_l:
+                        cats_l.append(cat_atual_l)
+                    ed_l_cat = ce2.selectbox("Categoria", cats_l, index=cats_l.index(cat_atual_l))
+
+                    ce3, ce4 = st.columns(2)
+                    resps_l = ["Nathalia", "Roberto", "Ambos"]
+                    resp_atual_l = str(row_sel_l["Responsavel"]).strip()
+                    if resp_atual_l not in resps_l:
+                        resps_l.append(resp_atual_l)
+                    ed_l_resp = ce3.selectbox("Responsável", resps_l, index=resps_l.index(resp_atual_l))
+
+                    pags_l = ["Conta Conjunta", "Cartão Crédito", "Pix", "Débito"]
+                    pag_atual_l = str(row_sel_l["Forma_Pagamento"]).strip()
+                    if pag_atual_l not in pags_l:
+                        pags_l.append(pag_atual_l)
+                    ed_l_pag = ce4.selectbox("Pagamento", pags_l, index=pags_l.index(pag_atual_l))
+
+                    try:
+                        dt_padrao_l = datetime.strptime(str(row_sel_l["Data"]).strip()[:10], "%Y-%m-%d").date()
+                    except Exception:
+                        dt_padrao_l = hoje.date()
+                    ed_l_data = st.date_input("Data", value=dt_padrao_l)
+
+                    if st.form_submit_button("💾 Salvar Alterações", type="primary"):
+                        if ed_l_desc.strip():
+                            linha_plan = int(idx_sel_l) + 2
+                            ws_lanc.update(
+                                f"B{linha_plan}:I{linha_plan}",
+                                [[
+                                    ed_l_data.strftime("%Y-%m-%d"),
+                                    ed_l_data.strftime("%Y-%m"),
+                                    str(row_sel_l["Tipo"]).strip(),
+                                    ed_l_cat,
+                                    ed_l_desc.strip(),
+                                    round(float(ed_l_val), 2),
+                                    ed_l_resp,
+                                    ed_l_pag
+                                ]],
+                                value_input_option="USER_ENTERED"
+                            )
                             st.cache_data.clear()
-                            st.success("Todas as parcelas restantes foram excluídas!")
+                            st.success("Lançamento atualizado!")
                             time.sleep(0.5)
-                            st.rerun()
-                        else:
                             st.rerun()
 
     if df_l_exibir.empty:
@@ -2931,11 +3126,11 @@ elif st.session_state.pagina_atual == "Extrato":
             st.markdown(html_dia_bloco, unsafe_allow_html=True)
 
 # ==============================================================================
-# PÁGINA 5: CARTÕES FÍSICOS, ANÉIS APPLE WATCH, SIMULADOR & ORÇAMENTOS
+# PÁGINA 5: METAS, GRÁFICOS FINTECH (PLOTLY) & PDF EXECUTIVO
 # ==============================================================================
 elif st.session_state.pagina_atual == "Metas":
     st.markdown('<div class="section-kicker">PLANEJAMENTO & PATRIMÔNIO</div>', unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Cartões, Anéis de Metas & Orçamentos</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-title">Cartões, Gráficos Fintech & Fechamento PDF</div>', unsafe_allow_html=True)
 
     reservas_df = (
         df_metas[df_metas["Tipo"].astype(str).str.strip() != "Cartão de Crédito"]
@@ -2990,6 +3185,109 @@ elif st.session_state.pagina_atual == "Metas":
     )
     st.markdown(html_rings_hero, unsafe_allow_html=True)
 
+    # --- 2 GRÁFICOS INTERATIVOS ESTILO FINTECH (PLOTLY SEM GRADES) ---
+    g_col1, g_col2 = st.columns(2)
+    with g_col1:
+        st.markdown('<div class="white-card" style="padding:12px 14px;">', unsafe_allow_html=True)
+        st.markdown(f'<div style="font-size:11px; font-weight:800; color:{tema["kicker"]}; margin-bottom:4px;">📈 CURVA DE ECONOMIA MENSAL</div>', unsafe_allow_html=True)
+        if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns:
+            meses_hist = sorted(df_lanc["Mes_Referencia"].astype(str).str.strip().unique().tolist())[-6:]
+            vals_acum = []
+            acum = 0.0
+            for m_h in meses_hist:
+                df_mh = df_lanc[df_lanc["Mes_Referencia"].astype(str).str.strip() == m_h]
+                rec_h = float(df_mh[df_mh["Tipo"].astype(str).str.strip() == "Receita"]["Valor"].sum())
+                desp_h = float(df_mh[df_mh["Tipo"].astype(str).str.strip() == "Despesa"]["Valor"].sum())
+                acum += max(rec_h - desp_h, 0.0) if rec_h > 0 else max(orcamento_total - desp_h, 0.0)
+                vals_acum.append(round(acum, 2))
+
+            fig_area = go.Figure(
+                go.Scatter(
+                    x=[m[-2:] + "/" + m[:4] for m in meses_hist],
+                    y=vals_acum,
+                    mode="lines+markers",
+                    line=dict(color=tema["primaria"], width=3, shape="spline"),
+                    marker=dict(size=7, color=tema["primaria"]),
+                    fill="tozeroy",
+                    fillcolor="rgba(59, 130, 246, 0.16)" if usuario_atual != "Nathalia" else "rgba(139, 92, 246, 0.16)",
+                    hovertemplate="<b>%{x}</b><br>Acumulado: R$ %{y:,.2f}<extra></extra>"
+                )
+            )
+            fig_area.update_layout(
+                height=210,
+                margin=dict(l=4, r=4, t=8, b=8),
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                xaxis=dict(showgrid=False, zeroline=False, tickfont=dict(size=10, color=tema["text_muted"])),
+                yaxis=dict(showgrid=False, zeroline=False, showticklabels=False),
+                showlegend=False
+            )
+            st.plotly_chart(fig_area, use_container_width=True, config={"displayModeBar": False})
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    with g_col2:
+        st.markdown('<div class="white-card" style="padding:12px 14px;">', unsafe_allow_html=True)
+        st.markdown(f'<div style="font-size:11px; font-weight:800; color:{tema["kicker"]}; margin-bottom:4px;">🍩 DISTRIBUIÇÃO POR CATEGORIA</div>', unsafe_allow_html=True)
+        if not df_l_mes.empty:
+            df_d_donut = df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Despesa"]
+            if not df_d_donut.empty:
+                grp_cat = df_d_donut.groupby("Categoria")["Valor"].sum().sort_values(ascending=False)
+                cores_fintech = ["#0b3b60", "#7C3AED", "#2563EB", "#D97706", "#10B981", "#EC4899", "#64748B"]
+                fig_donut = go.Figure(
+                    go.Pie(
+                        labels=grp_cat.index.tolist(),
+                        values=grp_cat.values.tolist(),
+                        hole=0.62,
+                        marker=dict(colors=cores_fintech[:len(grp_cat)]),
+                        textinfo="none",
+                        hovertemplate="<b>%{label}</b><br>R$ %{value:,.2f} (%{percent})<extra></extra>"
+                    )
+                )
+                fig_donut.update_layout(
+                    height=210,
+                    margin=dict(l=4, r=4, t=8, b=8),
+                    paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                    showlegend=False,
+                    annotations=[
+                        dict(
+                            text=f"<b>{fmt_brl(despesas_mes)}</b>",
+                            x=0.5, y=0.5,
+                            font=dict(size=12, color=tema["text_main"]),
+                            showarrow=False
+                        )
+                    ]
+                )
+                st.plotly_chart(fig_donut, use_container_width=True, config={"displayModeBar": False})
+            else:
+                st.caption("Sem despesas no mês para exibir o gráfico.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # --- FECHAMENTO MENSAL EM PDF EXECUTIVO ---
+    receitas_pdf = (
+        float(df_l_mes[df_l_mes["Tipo"].astype(str).str.strip() == "Receita"]["Valor"].sum())
+        if not df_l_mes.empty
+        else 0.0
+    )
+    saldo_liq_pdf = receitas_pdf - despesas_mes
+    taxa_poup_pdf = (saldo_liq_pdf / receitas_pdf * 100) if receitas_pdf > 0 else 0.0
+
+    try:
+        pdf_bytes = gerar_pdf_fechamento_mensal(
+            filtro_mes_num, filtro_ano, usuario_atual,
+            receitas_pdf, despesas_mes, saldo_liq_pdf, taxa_poup_pdf, orcamento_total,
+            df_l_mes, df_metas
+        )
+        st.download_button(
+            label=f"📄 Baixar Fechamento Mensal Executivo ({filtro_mes_num}/{filtro_ano} • PDF)",
+            data=pdf_bytes,
+            file_name=f"Fechamento_Executivo_NR_{filtro_mes}.pdf",
+            mime="application/pdf",
+            type="primary"
+        )
+    except Exception:
+        pass
+
     df_futuro = pd.DataFrame()
     if not df_lanc.empty and "Mes_Referencia" in df_lanc.columns:
         df_futuro = df_lanc[
@@ -3003,7 +3301,7 @@ elif st.session_state.pagina_atual == "Metas":
 
         if total_futuro > 0:
             html_futuro = (
-                '<div class="white-card card-accent-amber" style="padding:14px 18px;">'
+                '<div class="white-card card-accent-amber" style="padding:14px 18px; margin-top:10px;">'
                 '<div style="display:flex; justify-content:space-between; align-items:center;">'
                 '<div>'
                 '<div style="font-size:11px; font-weight:700; color:#D97706; letter-spacing:0.6px;">COMPROMETIMENTO FUTURO (PARCELAS)</div>'
@@ -3256,7 +3554,7 @@ elif st.session_state.pagina_atual == "Metas":
         st.rerun()
 
 # ==============================================================================
-# BARRA DE NAVEGAÇÃO INFERIOR TRANSLÚCIDA (GRID 5 COLUNAS SIMÉTRICAS)
+# BARRA DE NAVEGAÇÃO INFERIOR TRANSLÚCIDA
 # ==============================================================================
 nav_cols = st.columns(5)
 abas_nav = [
