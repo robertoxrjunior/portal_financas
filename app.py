@@ -648,6 +648,46 @@ def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#0b3b60"):
     )
 
 
+def sheet_key(value):
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    m = re.fullmatch(
+        r"https://docs[.]google[.]com/spreadsheets/(?:u/\d+/)?d/([A-Za-z0-9_-]+)(?:[/?#].*)?",
+        value,
+    )
+    if m:
+        value = m.group(1)
+    if value.upper().startswith(("ID_DA_", "ID_DO_")) or not re.fullmatch(
+        r"[A-Za-z0-9_-]{16,}", value
+    ):
+        raise ValueError("ID de exemplo ou inválido")
+    return value
+
+
+def parse_google(raw):
+    if isinstance(raw, str):
+        if re.search(r"(?m)^\s*finance_(?:sheet|backup)_id\s*=", raw):
+            raise ValueError(
+                "Os campos finance_sheet_id e finance_backup_id ficaram dentro de google_json. Mova as duas linhas para o início dos Secrets, acima de google_json."
+            )
+        try:
+            cred = json.loads(raw.strip())
+        except ValueError:
+            raise ValueError(
+                "google_json está com JSON inválido. Cole o conteúdo original da conta de serviço, entre as aspas triplas, sem outras configurações."
+            ) from None
+    else:
+        cred = dict(raw)
+    if not isinstance(cred, dict) or not all(
+        cred.get(k) for k in ("client_email", "private_key", "token_uri")
+    ):
+        raise ValueError(
+            "google_json incompleto. Confira client_email, private_key e token_uri no JSON original."
+        )
+    return cred
+
+
 def run():
     st.set_page_config(
         page_title="N|R · Finanças",
@@ -664,6 +704,14 @@ def run():
     else:
         try:
             users = dict(st.secrets["usuarios"])
+            if any(
+                k in users
+                for k in ("finance_sheet_id", "finance_backup_id", "google_json")
+            ):
+                st.error(
+                    "Há configurações do Google dentro de [usuarios]. Mova os campos do Google para o início dos Secrets, antes de [usuarios]."
+                )
+                st.stop()
         except Exception:
             users = {}
         if (
@@ -875,19 +923,54 @@ def run():
         external = None
     else:
 
+        def fail(msg):
+            st.error(msg)
+            if st.button("Conferir novamente"):
+                s.pop("sheet", None)
+                s.pop("raw", None)
+                st.rerun()
+            st.stop()
+
+        if "google_json" not in st.secrets:
+            fail(
+                "google_json ausente no nível principal dos Secrets. Confira se está antes de [usuarios]."
+            )
+        try:
+            cred = parse_google(st.secrets["google_json"])
+        except ValueError as err:
+            fail(str(err))
+        except Exception:
+            fail(
+                "Formato inválido em google_json. Use o JSON original da conta de serviço."
+            )
+        try:
+            key = sheet_key(st.secrets.get("finance_sheet_id", ""))
+        except ValueError:
+            fail(
+                "finance_sheet_id está com um exemplo ou valor inválido. Use o ID real ou a URL da planilha principal de finanças."
+            )
+        backup_warning = ""
+        try:
+            external = sheet_key(st.secrets.get("finance_backup_id", ""))
+        except ValueError:
+            external = ""
+            backup_warning = "finance_backup_id contém um exemplo ou ID inválido. Backup e fechamento suspensos até configurar uma segunda planilha."
+
         @st.cache_resource(ttl=1800, show_spinner=False)
-        def connect():
-            cred = st.secrets["google_json"]
-            client = gspread.authorize(
-                Credentials.from_service_account_info(
-                    json.loads(cred) if isinstance(cred, str) else dict(cred),
+        def connect(key, signature, _cred):
+            try:
+                credentials = Credentials.from_service_account_info(
+                    _cred,
                     scopes=[
                         "https://www.googleapis.com/auth/spreadsheets",
                         "https://www.googleapis.com/auth/drive",
                     ],
                 )
-            )
-            key = st.secrets.get("finance_sheet_id", "")
+                client = gspread.authorize(credentials)
+            except Exception:
+                raise ValueError(
+                    "Credencial inválida. Confira a chave privada no JSON original da conta de serviço."
+                ) from None
             book = (
                 client.open_by_key(key)
                 if key
@@ -896,23 +979,47 @@ def run():
             return client, book
 
         try:
-            client, book = connect()
-            external = st.secrets.get("finance_backup_id", "")
+            signature = digest(json.dumps(cred, sort_keys=True))
+            client, book = connect(key, signature, cred)
             if external == book.id:
-                raise ValueError()
-            if "sheet" not in s or s.get("source_id") != book.id:
-                s.pop("raw", None)
+                external = ""
+                backup_warning = "A base e o backup apontam para a mesma planilha. Use uma segunda planilha para habilitar backup e fechamento."
+            if s.get("connection") != (signature, book.id, external):
+                for k in ("raw", "sheet", "attempt", "backup", "pending"):
+                    s.pop(k, None)
+                s.connection = (signature, book.id, external)
+            if "sheet" not in s:
                 s.sheet = book.worksheet(LOG)
-                s.source_id = book.id
             ws = s.sheet
-
         except gspread.WorksheetNotFound:
             ws = None
-        except Exception:
-            st.error(
-                "Confira google_json, a base e as permissões. O backup precisa de uma planilha diferente."
+        except gspread.SpreadsheetNotFound:
+            fail(
+                "Planilha não localizada. Confira o ID, o nome Base_Financas_Pessoais e o compartilhamento com o client_email."
             )
-            st.stop()
+        except PermissionError:
+            fail(
+                "Google recusou o acesso à planilha principal. Compartilhe com o client_email como editor."
+            )
+        except ValueError:
+            fail(
+                "Credencial recusada. Verifique se google_json corresponde ao arquivo original completo da conta de serviço."
+            )
+        except Exception as err:
+            code = getattr(getattr(err, "response", None), "status_code", None)
+            fail(
+                {
+                    403: "Acesso negado. Confira as permissões da planilha e das APIs Google Sheets e Drive.",
+                    429: "Limite temporário de consultas. Aguarde um minuto e tente novamente.",
+                    401: "Falha de autenticação do Google. Confira a conta de serviço.",
+                }.get(
+                    code,
+                    "Falha ao abrir a base no Google. Confira a conta de serviço, as permissões e a conexão. Código técnico · "
+                    + type(err).__name__,
+                )
+            )
+        if backup_warning:
+            st.warning(backup_warning)
         try:
             if ws is not None and (
                 "raw" not in s or time.time() - s.get("sync", 0) > 25
