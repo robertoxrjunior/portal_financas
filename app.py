@@ -409,6 +409,67 @@ def summarize(state, today, m):
     )
 
 
+ARCHIVE = ["Referencia", "Parte", "Total", "SHA256", "Diario_NR_v2"]
+
+
+def archived(data):
+    if not data:
+        return {}
+    if data[0] != ARCHIVE:
+        raise ValueError("Aba ocupada")
+    result = {}
+    i = 1
+    while i < len(data):
+        tag, _, n, h, _ = data[i]
+        n = int(n)
+        block = data[i : i + n]
+        if (
+            n < 1
+            or len(block) != n
+            or any(r[:4] != [tag, str(j), str(n), h] for j, r in enumerate(block))
+        ):
+            raise ValueError("Bloco incompleto")
+        result[tag] = (h, block)
+        i += n
+    return result
+
+
+def recover(pair):
+    h, block = pair
+    body = "".join(r[4] for r in block)
+    if digest(body) != h:
+        raise ValueError("Cópia inválida")
+    saved = unpack(body)
+    replay(saved)
+    return saved
+
+
+def internal_backup(book, rows, tag):
+    name = "Backup_Mensal" if tag.startswith("Fecho_") else "Backup_Diario"
+    with lock():
+        try:
+            w = book.worksheet(name)
+        except gspread.WorksheetNotFound:
+            w = book.add_worksheet(title=name, rows=100, cols=5)
+        raw = w.get_all_values()
+        copies = archived(raw)
+        if tag not in copies:
+            body = pack(rows)
+            a = parts(body)
+            block = [
+                [tag, str(j), str(len(a)), digest(body), part]
+                for j, part in enumerate(a)
+            ]
+            w.append_rows(
+                ([] if raw else [ARCHIVE]) + block,
+                value_input_option="RAW",
+                table_range="A:E",
+            )
+            copies = archived(w.get_all_values())
+        if recover(copies[tag]) != rows:
+            raise ValueError("Cópia divergente")
+
+
 def backup(book, rows, tag):
     name = "NR_" + tag
     with lock():
@@ -981,9 +1042,10 @@ def run():
         try:
             signature = digest(json.dumps(cred, sort_keys=True))
             client, book = connect(key, signature, cred)
-            if external == book.id:
-                external = ""
-                backup_warning = "A base e o backup apontam para a mesma planilha. Use uma segunda planilha para habilitar backup e fechamento."
+            if not external or external == book.id:
+                external = None
+                if backup_warning:
+                    backup_warning = "ID externo inválido. As cópias serão internas, na planilha principal."
             if s.get("connection") != (signature, book.id, external):
                 for k in ("raw", "sheet", "attempt", "backup", "pending"):
                     s.pop(k, None)
@@ -1030,9 +1092,9 @@ def run():
             st.error("Leitura indisponível. Recarregue após reconectar.")
             st.stop()
         if ws is None or len(s.raw) <= 1:
-            st.subheader("Preparar o novo diário")
+            st.subheader("Vamos conferir as finanças da casa")
             st.write(
-                "Interrompa as edições na versão antiga. O diário será independente. As quatro abas originais ficarão preservadas."
+                "Faça esta configuração uma única vez. Pare de lançar na versão antiga. As quatro abas originais serão preservadas."
             )
             try:
                 raw = [
@@ -1046,21 +1108,57 @@ def run():
             except Exception:
                 st.error("Não foi possível conferir as quatro abas originais.")
                 st.stop()
-            st.write(dict(Counter(x["kind"] for x in data)))
+            counts = Counter(x["kind"] for x in data)
+            labels = {
+                "tx": "Lançamentos",
+                "bill": "Contas fixas",
+                "card": "Cartões",
+                "goal": "Metas",
+                "budget": "Orçamentos",
+            }
+            tiles = "".join(
+                f'<div style="padding:13px 16px;background:var(--paper);border:1px solid var(--edge);border-radius:16px"><div class="nrsmall">{label}</div><strong style="font-size:25px">{counts[k]}</strong></div>'
+                for k, label in labels.items()
+            )
+            st.html(
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px">'
+                + tiles
+                + "</div>"
+            )
             st.caption(
-                "Informe o saldo bancário total de agora, sem somar limites. Os lançamentos anteriores e de hoje já estão nesse saldo. Revise faturas e parcelas futuras antes de usar a projeção."
+                "Backup interno na mesma planilha · diário e fechamento mensal"
+                if not external
+                else "Backup em planilha externa"
             )
             cash = st.number_input(
-                "Saldo consolidado de hoje (R$)", value=None, step=100.0
+                "Saldo atual das contas (R$)",
+                value=None,
+                step=100.0,
+                help="Some os saldos disponíveis de hoje. Não inclua limites de cartão, investimentos ou saldos das metas. Não desconte de novo despesas já pagas.",
             )
-            reserve = st.number_input("Reserva do mês (R$)", min_value=0.0, step=50.0)
-            file = st.file_uploader(
-                "Opcional · restaurar diário N|R em uma base ainda sem diário",
-                type=["json"],
+            reserve = st.number_input(
+                "Quanto ainda quer reservar neste mês? (R$)", min_value=0.0, step=50.0
             )
-            if st.checkbox(
-                "Conferi a origem e guardei uma cópia da planilha"
-            ) and st.button("Criar diário", type="primary"):
+            st.caption(
+                "Use zero se não quiser separar mais dinheiro neste mês. Revise os cartões e as parcelas antigas depois da importação."
+            )
+            with st.expander("Já tenho um diário N|R para restaurar"):
+                file = st.file_uploader("Cópia JSON do diário N|R", type=["json"])
+            st.download_button(
+                "Guardar cópia dos dados originais",
+                json.dumps(dict(zip(OLD, raw)), ensure_ascii=False).encode(),
+                "Dados_originais_NR.json",
+                "application/json",
+            )
+            st.caption(
+                "A cópia acima contém os valores das quatro abas. A restauração opcional aceita somente o diário exportado pelo novo portal."
+            )
+            ready = st.checkbox("Conferi os dados e guardei uma cópia")
+            if st.button(
+                "Restaurar diário" if file else "Criar diário e abrir painel",
+                type="primary",
+                disabled=not ready or (not file and cash is None),
+            ):
                 try:
                     if file:
                         saved = json.loads(file.getvalue())
@@ -1116,14 +1214,36 @@ def run():
     def snapshot(tag):
         if demo:
             return True
-        if not external:
-            return False
         try:
+            if not external:
+                internal_backup(book, rows, tag)
+                return True
             backup(client.open_by_key(external), rows, tag)
             return True
         except Exception:
             return False
 
+    if (
+        not demo
+        and not external
+        and s.get("backup") != str(today)
+        and time.time() - s.get("attempt", 0) > 300
+    ):
+        s.attempt = time.time()
+        try:
+            try:
+                copies = archived(book.worksheet("Backup_Diario").get_all_values())
+            except gspread.WorksheetNotFound:
+                copies = {}
+            prefix = "Dia_" + str(today) + "_"
+            previous = next((k for k in reversed(copies) if k.startswith(prefix)), None)
+            copyrows = recover(copies[previous]) if previous else []
+            if (copyrows and rows[: len(copyrows)] == copyrows) or snapshot(
+                prefix + head[:10]
+            ):
+                s.backup = str(today)
+        except Exception:
+            pass
     if (
         external
         and s.get("backup") != str(today)
@@ -1294,8 +1414,8 @@ def run():
         st.stop()
     if "msg" in s:
         st.info(s.pop("msg"))
-    if external and s.get("backup") != str(today):
-        st.warning("Backup externo de hoje sem confirmação.")
+    if not demo and s.get("backup") != str(today):
+        st.warning("Cópia de hoje sem confirmação. Confira Mais → Backup e histórico.")
     with st.container(key="dock"):
         for col, p in zip(
             st.columns(5), ["Início", "Contas", "Lançar", "Extrato", "Mais"]
@@ -2412,7 +2532,9 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 if openb:
                     st.warning("Pendências · " + ", ".join(openb))
                 if not external and not demo:
-                    st.info("Configure finance_backup_id para o fechamento protegido.")
+                    st.info(
+                        "O fechamento será liberado após conferir a cópia na aba Backup_Mensal."
+                    )
                 if st.checkbox(
                     "Conferi os saldos, pagamentos e parcelas deste mês"
                 ) and st.button("Fazer cópia e encerrar mês"):
@@ -2443,18 +2565,38 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
         elif p == "Backup e histórico":
             if not external and not demo:
                 st.info(
-                    "Sem destino externo. Adicione finance_backup_id nos Secrets para habilitar as cópias e o fechamento."
+                    "Cópias internas em Backup_Diario e Backup_Mensal. Baixe também uma cópia no seu dispositivo para o caso de perder a planilha."
                 )
             st.caption(
                 "Cópia diária na primeira abertura. A cópia contém o diário completo, inclusive as fotos das metas."
             )
-            if st.button("Criar cópia externa agora"):
+            if st.button("Criar cópia agora"):
                 if snapshot("Manual_" + head[:10]):
+                    s.backup = str(today)
                     st.success("Cópia confirmada.")
                 else:
                     st.error(
-                        "Confira finance_backup_id e as permissões da conta de serviço."
+                        "Confira as permissões de edição e as abas de backup. Nenhuma cópia foi confirmada."
                     )
+            if not external and not demo:
+                if st.checkbox("Consultar cópias internas anteriores"):
+                    name = st.selectbox("Arquivo", ["Backup_Diario", "Backup_Mensal"])
+                    try:
+                        copies = archived(book.worksheet(name).get_all_values())
+                        if copies:
+                            ref = st.selectbox(
+                                "Ponto de recuperação", list(reversed(copies))
+                            )
+                            st.download_button(
+                                "Baixar esta cópia",
+                                json.dumps(recover(copies[ref])).encode(),
+                                ref + ".json",
+                                "application/json",
+                            )
+                    except gspread.WorksheetNotFound:
+                        st.caption("Ainda não há cópias deste tipo.")
+                    except Exception:
+                        st.warning("Não foi possível validar esta cópia.")
             st.download_button(
                 "Baixar diário para restauração",
                 json.dumps(rows).encode(),
