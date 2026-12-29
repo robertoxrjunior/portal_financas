@@ -500,7 +500,7 @@ def wealth_now(state, bal, inv):
     )
 
 
-def reports(m, t, prev, stats):
+def reports(m, t, prev, stats,changes=(),previous_income=None):
     def clean(s):
         return "'" + s if str(s).startswith(("=", "+", "-", "@")) else s
 
@@ -543,6 +543,11 @@ def reports(m, t, prev, stats):
         c.drawString(36, y, k)
         c.drawRightString(550, y, money(round(100 * v)))
         y -= 20
+    if previous_income is not None:
+        c.drawString(36,y,"Receitas anteriores "+money(previous_income)+"    Despesas anteriores "+money(prev))
+        y-=18
+    for cat,delta in changes[:4]:
+        c.drawString(36,y,"Variacao - "+str(cat)[:38]);c.drawRightString(550,y,money(delta));y-=16
     y -= 22
     for d, n, kind, cat, o, v in lines:
         if y < 45:
@@ -595,7 +600,7 @@ def sample():
 
 def bootstrap(data, today, cash, reserve):
     return [
-        dict(id="home", kind="home", start=str(today), reserve=reserve, share=50),
+        dict(id="home", kind="home", start=str(today), reserve=reserve),
         dict(id="cash", kind="bank", name="Conta conjunta", v=cash, owner="Ambos"),
     ] + data
 
@@ -747,6 +752,259 @@ def parse_google(raw):
             "google_json incompleto. Confira client_email, private_key e token_uri no JSON original."
         )
     return cred
+
+
+import unicodedata
+
+def normshop(n):
+    return " ".join(re.findall("[a-z0-9]+",unicodedata.normalize("NFKD",n.casefold()).encode("ascii","ignore").decode()))
+
+def aisle(n):
+    for group,words in [
+        ("Hortifrúti","banana maca tomate cebola alho alface fruta batata cenoura laranja limao"),
+        ("Geladeira","leite queijo manteiga iogurte ovos ovo requeijao"),
+        ("Carnes","carne peixe frango bife patinho"),
+        ("Limpeza","detergente sabao esponja desinfetante amaciante"),
+        ("Higiene","papel shampoo sabonete pasta dental fralda"),
+        ("Padaria","pao bolo bisnaga")]:
+        if set(words.split()) & set(normshop(n).split()):return group
+    return "Mercearia"
+
+def product(n,q=1,v=0,cart=False):
+    n=n.strip()
+    if not normshop(n) or len(n)>100 or not 1<=q<=999 or not 0<=v<=99999999:raise ValueError()
+    return item("grocery",n,v,q=q,cart=cart,aisle=aisle(n))
+
+def listread(text):
+    result={}
+    for l in text.splitlines():
+        n=re.sub(r"^[\s•☐○◯□\-*]+","",l).strip()
+        if normshop(n) in ("concluidos","comprados","itens concluidos","itens comprados"):break
+        if not n or n.startswith(("☑","✓","✔")) or normshop(n) in ("","lista de compras","compras","adicionar item","adicionar","alexa","compartilhar","pendentes"):continue
+        m=re.match(r"^(\d{1,3})\s*(?:[xX]\s*|\s+)(.+)$",n)
+        q=1
+        if m and not re.match(r"^(kg|g|ml|l)\b",m[2],re.I):q,n=int(m[1]),m[2]
+        if normshop(n):result.setdefault(normshop(n),product(n,q))
+    return list(result.values())
+
+def slipread(text):
+    items=[];total=0
+    for l in text.splitlines():
+        m=re.search(r"(\d+(?:\.\d{3})*[,.]\d{2})\s*[A-Z]?\s*$",l)
+        if not m:continue
+        prefix=l[:m.start()].strip()
+        v=cents(m[1])
+        if re.match(r"^(valor total|total|valor a pagar)",normshop(prefix)):
+            total=min(v,99999999);break
+        if re.search(r"cnpj|troco|desconto|tributo|pagamento|subtotal|credito|debito|dinheiro|pix",normshop(prefix)):continue
+        name=re.sub(r"^\d+\s+(?:\d{6,}\s+)?","",prefix)
+        name=re.split(r"\s+\d+(?:[,.]\d+)?\s*(?:un|kg|x)\b",name,flags=re.I)[0]
+        name=re.sub(r"\s*R\$\s*$","",name).strip()
+        if 0<v<=99999999 and normshop(name):items.append((name[:100],v))
+    return items,total
+
+def readshop(files):
+    import pytesseract
+    from PIL import ImageOps
+    lang="por" if "por" in pytesseract.get_languages() else "eng"
+    out=[]
+    if not 1<=len(files)<=6:raise ValueError()
+    for f in files:
+        if f.size>12000000:raise ValueError()
+        with Image.open(io.BytesIO(f.getvalue())) as im:
+            if im.width*im.height>20000000:raise ValueError()
+            pic=ImageOps.exif_transpose(im).convert("L")
+            pic.thumbnail((2000,3500))
+            pic=ImageOps.autocontrast(pic)
+            if pic.resize((1,1)).getpixel((0,0))<110:pic=ImageOps.invert(pic)
+            out.append(pytesseract.image_to_string(pic,lang=lang,config="--psm 6",timeout=25))
+    return "\n".join(out)
+
+def pricebook(history):
+    book=defaultdict(list)
+    for r in sorted(history,key=lambda r:r["date"]):
+        for x in r["lines"]:
+            book[normshop(x["name"])].append((day(r["date"]),round(x["v"]/x["q"]),x["name"]))
+    return book
+
+def replen(book,names,today):
+    for key,rows in book.items():
+        if key in names:continue
+        ds=sorted(set(k[0] for k in rows))
+        if len(ds)<3:continue
+        gap=round(statistics.median([(b-a).days for a,b in zip(ds,ds[1:])]))
+        if (today-ds[-1]).days>=gap-2:yield rows[-1][2],gap
+
+
+def horizon213(today,cash,cal):
+    movements=sorted(cal(today+timedelta(days=90)),key=lambda x:(x[0],x[2]))
+    delta=Counter()
+    for d,n,v in movements:delta[d]+=v
+    series=[]
+    for i in range(91):
+        cash+=delta[today+timedelta(days=i)]
+        series.append(cash)
+    return movements,series
+
+def risks213(t,today):
+    months=[ym(shift(today,-i)) for i in range(4)]
+    sums=defaultdict(Counter);freq=defaultdict(set)
+    for x in t:
+        if x["typ"]!="Despesa" or day(x["date"])>today:continue
+        m=ym(x["date"])
+        sums[x["cat"]][m]+=x["v"]
+        if not x.get("bill") and not re.search(r"\(\d+/\d+\)",x["name"]):
+            freq[x["name"],x["v"]].add(m)
+    alerts=[]
+    for cat,s in sums.items():
+        base=[s[m] for m in months[1:] if m in s]
+        if len(base)<2:continue
+        avg=round(statistics.mean(base))
+        if s[months[0]]>avg*1.25:alerts.append((cat,s[months[0]],avg))
+    return sorted(alerts,key=lambda a:a[2]-a[1]),[(n,v) for (n,v),ms in freq.items() if len(ms.intersection(months))>=3]
+
+def ask213(question,t,today,goals,cash,pending,projected,daily,series):
+    q=normshop(question)
+    def expenses(m):return [x for x in t if x["typ"]=="Despesa" and ym(x["date"])==m and day(x["date"])<=today]
+    if any(w in q for w in ["viagem","meta","economizar","guardar","gramado"]):
+        results=[]
+        for g in goals:
+            saved=g["initial"]+sum(x["v"]*(1 if x["typ"]=="Aporte" else -1) for x in t if x.get("goal")==g["id"] and day(x["date"])<=today)
+            target=day(g.get("target") or str(shift(today,12)))
+            months=max(1,12*(target.year-today.year)+target.month-today.month)
+            left=max(0,g["v"]-saved)
+            results.append(g["name"]+" · faltam "+money(left)+" · "+money((left+months-1)//months)+" por mês até "+br(target))
+        return "\n".join(results) or "Cadastre uma meta em Mais → Metas para calcular o aporte mensal."
+    if "por dia" in q or "diario" in q or "hoje gastar" in q:return "Limite diário estimado para a casa · "+money(daily)
+    if any(w in q for w in ["aument","subiram","crescer","maior alta"]):
+        net=Counter()
+        for i in range(2):
+            for x in expenses(ym(shift(today,-i))):
+                if day(x["date"]).day<=today.day:net[x["cat"]]+=x["v"]*(-1 if i else 1)
+        return "Altas até o mesmo dia do mês anterior · "+(", ".join(k+" +"+money(v) for k,v in net.most_common(4) if v>0) or "nenhuma identificada")
+    if any(w in q for w in ["saldo","fatura","disponivel","sobr","teremos","resta","projecao"]):
+        match=re.search(r"(\d+)\s*dias",q)
+        if match:
+            i=int(match[1])
+            return "Caixa projetado em "+str(i)+" dias · "+money(series[i]) if i<=90 else "Use um prazo de até 90 dias."
+        return "Após os pagamentos previstos até o fim do mês, sem contar novas entradas · "+money(cash-pending)+". Com entradas e reserva · "+money(projected)+"."
+    period=re.search(r"(\d+)\s*mes",q)
+    count=int(period[1]) if period else (3 if "tres meses" in q else 1)
+    if not 1<=count<=24:return "Escolha de 1 a 24 meses."
+    skip=int("mes passado" in q or "mes anterior" in q)
+    words=[w for w in q.split() if len(w)>2 and not w.isdigit() and w not in "quanto gastamos gastei com nos nas ultimos ultimas meses tres neste mes nesse esse qual valor despesas foi gasto gastos este total passado anterior casa por das dos".split()]
+    months=[ym(shift(today,-i)) for i in range(skip,skip+count)]
+    subset=[x for m in months for x in expenses(m) if all(w in normshop(x["name"]+" "+x["cat"]) for w in words)]
+    if not subset:return "Não encontrei lançamentos correspondentes. Tente o nome da categoria ou uma descrição curta."
+    return f"{money(sum(x['v'] for x in subset))} em {len(subset)} despesa(s) · {monthlabel(months[-1])}"+(" a "+monthlabel(months[0]) if count>1 else "")+"."
+
+def scan213(f):
+    import zxingcpp
+    from PIL import ImageOps
+    with Image.open(io.BytesIO(f.getvalue())) as pic:
+        if pic.width*pic.height>20000000:raise ValueError()
+        codes={z.text for z in zxingcpp.read_barcodes(ImageOps.exif_transpose(pic).convert("RGB")) if re.fullmatch(r"\d{8}|\d{12,14}",z.text)}
+    if len(codes)!=1:raise ValueError()
+    return codes.pop()
+
+def unit213(x):
+    return x["v"]/(x["q"]*x.get("size",1))
+
+def basket213(orders,cur):
+    groups=defaultdict(lambda:defaultdict(list))
+    for r in orders:
+        for x in r["lines"]:
+            key=(normshop(x.get("family") or x["name"]),normshop(x.get("brand","")),x.get("unit","un"))
+            groups[key][ym(r["date"])].append(unit213(x))
+    prev=ym(shift(day(cur+"-01"),-1))
+    pairs=[(statistics.mean(m[prev]),statistics.mean(m[cur])) for m in groups.values() if prev in m and cur in m]
+    return (len(pairs),100*statistics.mean(b/a-1 for a,b in pairs)) if pairs else (0,0)
+
+
+def guard214(state,today,cash,cal):
+    # Deduz apenas obrigações conhecidas e compras ainda abertas.
+    h=state["home"]; prices=pricebook(active(state,"shoporder"))
+    plan=unknown=0
+    for x in active(state,"grocery"):
+        if x.get("removed"):continue
+        last=prices.get(normshop(x["name"]))
+        v=x["v"] or (x["q"]*last[-1][1] if last else 0)
+        plan+=v
+        unknown+=int(v==0)
+    end=shift(today,0,31)
+    debits=[(d,n,-v) for d,n,v in cal(end) if v<0]
+    protected=h.get("reserve",0)
+    net=cash-sum(v for d,n,v in debits)-protected-plan
+    return net,plan,unknown,debits
+
+def variance214(t,m):
+    prev=ym(shift(day(m+"-01"),-1))
+    diff=Counter()
+    for x in t:
+        if x["typ"]=="Despesa" and ym(x["date"]) in (prev,m):
+            diff[x["cat"]]+=x["v"]*(1 if ym(x["date"])==m else -1)
+    return sorted(((k,v) for k,v in diff.items() if v),key=lambda r:-abs(r[1]))
+
+def calendar214(start,cards,transactions,cal):
+    end=shift(start,0,31)
+    entries=defaultdict(list)
+    for d,n,v in cal(end):
+        if d>=start:entries[d].append(("Entrada" if v>0 else "Vencimento",n,v))
+    for c in cards:
+        if c.get("cut"):entries[shift(start,0,c["cut"])].append(("Fechamento",c["name"],None))
+    for x in transactions:
+        d=day(x["date"])
+        if start<=d<=end:
+            if x["typ"]=="Aporte":entries[d].append(("Meta",x["name"],x["v"]))
+            if re.search(r"\(\d+/\d+\)$",x["name"]):entries[d].append(("Parcela",x["name"],x["v"]))
+    return entries
+
+def compare214(orders,goods):
+    stores=defaultdict(dict)
+    for r in sorted(orders,key=lambda x:x["date"]):
+        for x in r["lines"]:
+            if x["q"]>0:stores[r["name"]][normshop(x["name"])]=(unit213(x),x.get("unit","un"),r["date"])
+    out=[]
+    for name,values in stores.items():
+        cost=hits=0;dates=[]
+        for x in goods:
+            row=values.get(normshop(x["name"]))
+            if row and row[1]==x.get("unit","un"):
+                hits+=1;cost+=round(row[0]*x["q"]*x.get("size",1));dates.append(row[2])
+        if hits:out.append((hits,cost,name,min(dates)))
+    return sorted(out,key=lambda r:(-r[0],r[1]))
+
+def shopping214(history,today):
+    by=defaultdict(list)
+    for o in sorted(history,key=lambda r:r["date"]):
+        for x in o["lines"]:
+            by[(normshop(x["name"]),x.get("unit","un"))].append((unit213(x),x["name"]))
+    alerts=[];savings=0
+    for key,seq in by.items():
+        if len(seq)>1 and seq[-2][0] and seq[-1][0]>1.1*seq[-2][0]:
+            alerts.append((seq[-1][1],100*(seq[-1][0]/seq[-2][0]-1)))
+    prev={};months=Counter()
+    for o in sorted(history,key=lambda r:r["date"]):
+        for x in o["lines"]:
+            key=(normshop(x["name"]),x.get("unit","un"))
+            price=unit213(x)
+            if key in prev:months[ym(o["date"])]+=round((prev[key]-price)*x["q"]*x.get("size",1))
+            prev[key]=price
+    return alerts,months
+
+def stress214(cash,base,scenarios,today,end,reserve,spot,planned):
+    entries=Counter();payments=Counter()
+    for d,n,v in base:entries[d]+=v
+    for x in scenarios:payments[day(x["date"])]+=x["v"]
+    a=cash-spot-planned;b=cash-planned
+    lows={}
+    for i in range((end-today).days+1):
+        d=today+timedelta(days=i)
+        delta=entries[d]-(reserve if d==today or d.day==1 else 0)
+        a+=delta;b+=delta-payments[d]
+        aa,bb=lows.get(ym(d),(a,b))
+        lows[ym(d)]=(min(aa,a),min(bb,b))
+    return lows
 
 
 def run():
@@ -966,6 +1224,31 @@ def run():
         """<script>let w=window.parent;let reset=()=>{clearTimeout(w.nrTime);w.nrTime=setTimeout(()=>w.location.reload(),900000)};if(!w.nrBound){w.nrBound=true;['keydown','pointerdown','scroll','touchstart'].forEach(e=>w.document.addEventListener(e,reset,true))}reset();</script>""",
         height=0,
     )
+    def contingency214(message):
+        cache=s.get("checked214")
+        st.error(message)
+        if cache and cache[0]==s.get("connection") and cache[1]==user:
+            _,_,stamp,copyrows=cache
+            st.warning("Somente consulta · dados desatualizados de "+datetime.fromtimestamp(stamp,TZ).strftime("%d/%m/%Y às %H:%M:%S")+". Gravações bloqueadas.")
+            if not s.get("blind"):
+                old,_=replay(copyrows)
+                ref=datetime.fromtimestamp(stamp,TZ).date()
+                ts,balances,_,_,agenda=model(old,ref)
+                st.metric("Último saldo conferido",money(sum(balances.values())))
+                st.caption("Agenda registrada no momento da última leitura")
+                st.dataframe([{"Data":br(d),"Movimento":n,"Valor":money(v)} for d,n,v in sorted(agenda(ref+timedelta(days=30)))][:30],hide_index=True,width="stretch")
+                st.caption("Últimos lançamentos")
+                for x in sorted([x for x in ts if day(x["date"])<=ref],key=lambda x:x["date"],reverse=True)[:5]:
+                    st.text(br(x["date"])+" · "+x["name"]+" · "+money(x["v"]))
+        if st.button("Mostrar dados" if s.get("blind") else "Ocultar dados",key="blind214"):
+            s.blind=not s.get("blind");s["offline214"]=True;st.rerun()
+        if st.button("Reconectar",key="retry214"):
+            for k in ("raw","sheet","sync","offline214"):s.pop(k,None)
+            st.rerun()
+        if st.button("Sair",key="exit214"):logout()
+        st.stop()
+
+    if s.get("offline214"):contingency214("Não foi possível consultar o Google Sheets.")
     if demo:
         st.caption("DEMONSTRAÇÃO  /  Valores fictícios · somente nesta sessão")
         if "mock" not in s:
@@ -1039,6 +1322,7 @@ def run():
             )
             return client, book
 
+        signature=None
         try:
             signature = digest(json.dumps(cred, sort_keys=True))
             client, book = connect(key, signature, cred)
@@ -1047,7 +1331,7 @@ def run():
                 if backup_warning:
                     backup_warning = "ID externo inválido. As cópias serão internas, na planilha principal."
             if s.get("connection") != (signature, book.id, external):
-                for k in ("raw", "sheet", "attempt", "backup", "pending"):
+                for k in ("raw", "sheet", "attempt", "backup", "pending","checked214"):
                     s.pop(k, None)
                 s.connection = (signature, book.id, external)
             if "sheet" not in s:
@@ -1069,6 +1353,8 @@ def run():
             )
         except Exception as err:
             code = getattr(getattr(err, "response", None), "status_code", None)
+            if code not in (401,403,404) and s.get("checked214") and s.get("connection",(None,))[0]==signature:
+                contingency214("A conexão com o Google Sheets falhou.")
             fail(
                 {
                     403: "Acesso negado. Confira as permissões da planilha e das APIs Google Sheets e Drive.",
@@ -1086,10 +1372,11 @@ def run():
             if ws is not None and (
                 "raw" not in s or time.time() - s.get("sync", 0) > 25
             ):
-                s.raw = ws.get_all_values()
+                with st.spinner("Conferindo o diário da casa…"):
+                    s.raw = ws.get_all_values()
                 s.sync = time.time()
         except Exception:
-            st.error("Leitura indisponível. Recarregue após reconectar.")
+            contingency214("Leitura indisponível. Recarregue após reconectar.")
             st.stop()
         if ws is None or len(s.raw) <= 1:
             st.subheader("Vamos conferir as finanças da casa")
@@ -1204,6 +1491,10 @@ def run():
         state, events = replay(rows)
         head = events[-1]["id"]
         home = state["home"]
+        for record in state.values():
+            if record["kind"] in ("tx","bill","goal","budget"):
+                record["owner"]="Ambos"
+                record["payer"]="Ambos"
     except Exception:
         st.error("Falha na leitura ou na integridade do diário. Gravação suspensa.")
         if st.button("Ler novamente"):
@@ -1211,6 +1502,10 @@ def run():
             st.rerun()
         st.stop()
 
+    old214=s.get("lasthead214")
+    s["lasthead214"]=head
+    refreshed214=bool(old214 and old214!=head and not s.get("msg") and not s.get("pending"))
+    s["checked214"]=(s.get("connection"),user,s.sync,rows)
     def snapshot(tag):
         if demo:
             return True
@@ -1270,6 +1565,10 @@ def run():
             pass
 
     def save(action, data):
+        if refreshed214:
+            st.warning("O diário mudou desde a última tela. Confira os valores atualizados e confirme novamente.")
+            st.stop()
+        data=[dict(x,owner="Ambos",payer="Ambos") if x["kind"] in ("tx","bill","budget","goal") else x for x in data]
         trial = {**state, **{x["id"]: x for x in data}}
         if any(v < 0 for v in model(trial, today)[2].values()):
             st.warning(
@@ -1307,9 +1606,8 @@ def run():
         try:
             ok = commit(ws, s.pending)
         except Exception:
-            st.error(
-                "Sem confirmação. Confira a conexão e tente novamente com o mesmo identificador."
-            )
+            s.pop("raw",None)
+            contingency214("Gravação sem confirmação. Reconecte e confira a operação pendente antes de repetir.")
             st.stop()
         s.pop("pending", None)
         s.pop("raw", None)
@@ -1348,6 +1646,12 @@ def run():
         )
     )
     owners = ["Ambos"] + names
+    future213,series=horizon213(today,cash,cal)
+    alerts213,subs213=risks213(t,today)
+    safe214,planned214,unknown214,debits214=guard214(state,today,cash,cal)
+    days214=(shift(today,0,31)-today).days+1
+    fixed214=sum(b["v"] for b,d,paid in bills(cur) if not paid)
+    daily=max(0,min(safe214,budget-spent-fixed214-planned214) if budget else safe214)//days214
     cards = get("card")
     banks = get("bank")
 
@@ -1412,16 +1716,48 @@ def run():
     if s.get("blind"):
         st.info("Valores ocultos")
         st.stop()
+    @st.fragment(run_every=45)
+    def live214():
+        if time.time()-s.last>=895:logout()
+        if demo or time.time()-s.get("sync",0)<35:return
+        try:
+            incoming=ws.get_all_values()
+            if not incoming or len(incoming)<2:raise ValueError()
+            replay(incoming)
+        except Exception:
+            s.pop("raw",None)
+            s["offline214"]=True
+            st.rerun()
+        if incoming!=s.raw:
+            if page=="Início" or (page=="Compras" and s.get("shopmode")=="Lista" and not s.get("shopedit") and not s.get("code213")):
+                s.raw=incoming;s.sync=time.time()
+                s["remote214"]=True
+                st.rerun()
+            st.warning("A conta mudou em outro dispositivo. Atualize antes de continuar. A atualização pode limpar edições em andamento.")
+            if st.button("Ler alterações",key="update214"):
+                s.pop("raw",None);st.rerun()
+        else:
+            s.sync=time.time()
+            s["checked214"]=(s.get("connection"),user,s.sync,incoming)
+    live214()
+    if s.pop("remote214",False):st.toast("Alterações da casa recebidas")
+    st.html("""<style>
+    @media(prefers-reduced-motion:no-preference){.sum214 article,.shopsummary,.nrbox,[class*=st-key-srow],.big214{animation:nrIn .21s ease-out}button{transition:background-color .16s,box-shadow .16s}}
+    .stApp :is([data-baseweb=select],[data-baseweb=input]) input{-webkit-text-fill-color:var(--ink)}
+    .stApp [data-testid=stSkeleton]{border-radius:16px}
+    </style>""")
     if "msg" in s:
         st.info(s.pop("msg"))
+    if refreshed214:st.caption("O diário mudou · confira os valores atualizados.")
     if not demo and s.get("backup") != str(today):
         st.warning("Cópia de hoje sem confirmação. Confira Mais → Backup e histórico.")
+    st.html("""<style>@media(max-width:680px){.st-key-dock button p{font-size:clamp(9px,2.65vw,12px)!important}.st-key-dock button{padding:0!important}.st-key-dock [data-testid=stHorizontalBlock]{gap:0!important}}</style>""")
     with st.container(key="dock"):
         for col, p in zip(
-            st.columns(5), ["Início", "Contas", "Lançar", "Extrato", "Mais"]
+            st.columns(6), ["Início", "Contas", "Lançar", "Compras", "Extrato", "Mais"]
         ):
             if col.button(
-                "+ Lançar" if p == "Lançar" else p,
+                p,
                 type="primary" if page == p else "secondary",
                 width="stretch",
             ):
@@ -1476,81 +1812,356 @@ def run():
         return out
 
     if page == "Início":
-        st.subheader("Visão da casa")
-        last_month = ym(shift(today, -1))
-        if last_month >= ym(home["start"]) and not state.get(
-            "close" + last_month, {}
-        ).get("closed"):
-            st.caption(
-                "Resumo de "
-                + monthlabel(last_month)
-                + " pronto para conferência em Mais → Relatórios."
-            )
-        st.html(
-            f"""<div class="nrgrid"><div class="nrhero"><div class="nrsmall">Saldo em contas · hoje</div><div class="nrnum">{money(cash)}</div><div class="nrpair"><div><div class="nrsmall">Ainda a pagar</div><b>{money(pending)}</b></div><div><div class="nrsmall">Sobra projetada</div><b>{money(projected)}</b></div></div></div><div class="nrbox"><div class="nrsmall">Livre por dia · até o fim do mês</div><div class="nrnum" style="color:var(--accent)">{money(daily)}</div>{bar(spent,budget) if budget else ''}<div class="nrsmall">{money(spent)} em despesas {'de '+money(budget) if budget else '· sem orçamento'}</div></div></div>"""
-        )
-        with st.expander("Como chegamos a esses valores"):
-            st.write(
-                f'Consideramos {money(inc)} em entradas futuras e {money(home["reserve"])} de reserva mensal na projeção. O limite diário usa apenas o saldo atual após compromissos e reserva, limitado pelo orçamento restante após despesas e contas fixas do mês. Recalculado a cada lançamento.'
-            )
-            st.caption(
-                "Compras no crédito entram no orçamento no vencimento. Parcelas futuras são estimativas. Confira débitos antigos, faturas iniciais e contas fixas duplicadas."
-            )
-        flags = [x for x in t if x.get("review")]
-        if flags or any(not c.get("cut") for c in cards):
-            st.warning(
-                f"Revise {len(flags)} pagamentos antigos no Extrato e configure os cartões importados em Mais. Os totais são provisórios."
-            )
-        if projected < 0:
-            st.warning("A projeção fica abaixo de zero. Confira o calendário.")
-        l, r = st.columns(2)
-        with l:
-            st.subheader("Próximos movimentos")
-            fut = forecast(2)
-            if fut:
-                box(
-                    "".join(
-                        line(x["Movimento"], x["Valor"], x["Data"]) for x in fut[:4]
-                    )
-                )
-            else:
-                st.caption("Sem compromissos previstos.")
-        with r:
-            st.subheader("Últimos lançamentos")
-            display(
-                sorted(
-                    [x for x in t if day(x["date"]) <= today],
-                    key=lambda x: x["date"],
-                    reverse=True,
-                )[:4]
-            )
-        st.caption(
-            "Última leitura · "
-            + datetime.fromtimestamp(s.sync, TZ).strftime("%H:%M:%S")
-            + "  /  "
-            + (
-                "Cópia conferida"
-                if s.get("backup") == str(today)
-                else "Veja Backup em Mais"
-            )
-        )
-
-        @st.fragment(run_every=60)
-        def refresh():
-            if time.time() - s.last > 890:
-                logout()
-            if not demo and time.time() - s.sync > 50:
+        st.html("""<style>
+        .sum214{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
+        .sum214 article{padding:22px;border-radius:20px;border:1px solid var(--edge);background:var(--paper);color:var(--ink)}
+        .sum214 article.hero214{background:linear-gradient(115deg,#0a2942,#0b4350 65%,#107061);color:white}
+        .sum214 small{display:block;opacity:.84;font-size:13px}
+        .sum214 b{font-size:16px;letter-spacing:-.3px}
+        .row214{display:flex;align-items:center;justify-content:space-between;gap:10px}
+        .hero214 .row214:last-child{border-top:1px solid #ffffff36;padding-top:12px}
+        .big214{font-size:clamp(27px,3vw,39px);font-weight:720;letter-spacing:-1.2px;margin:5px 0 16px}
+        .sum214 img{width:100%;height:85px;margin:7px 0;display:block}
+        .day214{background:#7899a31a;border-radius:12px;text-align:center;min-width:46px;padding:7px;color:var(--ink);font-size:17px;font-weight:650;line-height:1.1}
+        .day214 small{display:block;font-size:10px;margin-top:3px;letter-spacing:.8px}
+        .st-key-radar214{border-radius:14px;padding:10px 16px!important;background:color-mix(in srgb,var(--paper) 89%,#23aa82)}
+        .st-key-warn214{border-radius:14px;padding:10px 16px!important;background:color-mix(in srgb,var(--paper) 83%,#ecab33)}
+        @media(max-width:710px){.sum214{grid-template-columns:1fr;gap:10px}.sum214 article{padding:15px}.sum214 small{font-size:12px}.sum214 img{height:56px}.sum214 b{font-size:14px}}
+        </style>""")
+        stamp=datetime.fromtimestamp(s.sync,TZ).strftime("%H:%M")
+        st.html(f'<div class="row214"><b style="font-size:23px">Nossa casa</b><span style="color:var(--accent);font-size:13px">✓ Leitura às {stamp}</span></div>')
+        mn=min(series);mx=max(series)
+        xy=[(450*i/90,45 if mn==mx else 80-70*(v-mn)/(mx-mn)) for i,v in enumerate(series)]
+        pts=" ".join(f"{x},{y:.2f}" for x,y in xy)
+        i=series.index(mn);x0,y0=xy[i]
+        svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 90" preserveAspectRatio="none"><defs><linearGradient id="a" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#10ad8d" stop-opacity=".25"/><stop offset="100%" stop-color="#10ad8d" stop-opacity=".01"/></linearGradient></defs><polygon points="0,90 {pts} 450,90" fill="url(#a)"/><polyline points="{pts}" fill="none" stroke="#109782" stroke-width="2.7"/><circle cx="{max(5,min(445,x0))}" cy="{y0}" r="5" fill="#df9423" stroke="white" stroke-width="2"/></svg>'
+        chart=base64.b64encode(svg.encode()).decode()
+        st.html(f"""<div class="sum214"><article class="hero214"><div class="row214"><small>Saldo da casa</small><small>Conta conjunta</small></div><div class="big214">{money(cash)}</div><div class="row214"><div><small>Saldo livre estimado</small><b>{money(safe214)}</b></div><div><small>Limite diário sugerido</small><b>{money(daily)}</b></div></div></article><article><div class="row214"><b>Fluxo de caixa</b><small>Mín. {(today+timedelta(days=i)):%d/%m} · {money(mn)}</small></div><img src="data:image/svg+xml;base64,{chart}" alt="Caixa nos próximos 90 dias"><div class="row214">{"".join(f"<div><small>{j} dias</small><b>{money(series[j])}</b></div>" for j in (30,60,90))}</div></article></div>""")
+        risk=mn<0 or safe214<0 or unknown214 or alerts213
+        if mn<0:message=f"Caixa negativo previsto em {br(today+timedelta(days=next(j for j,v in enumerate(series) if v<0)))}."
+        elif safe214<0:message="Faltam "+money(-safe214)+" para cobrir os compromissos, a lista e a reserva."
+        elif unknown214:message=f"Estimativa parcial · {unknown214} produto(s) sem preço. Confira a lista."
+        elif alerts213:message=alerts213[0][0]+" acima do padrão · "+money(alerts213[0][1])+" no mês."
+        else:message=f"Até {shift(today,0,31):%d/%m} · {len(debits214)} pagamentos somam {money(pending)}. Reserva protegida de {money(home['reserve'])}."
+        with st.container(key="warn214" if risk else "radar214"):
+            st.markdown(esc(message))
+        if unknown214 and (mn<0 or safe214<0):st.caption(f"Estimativa parcial · {unknown214} produto(s) sem preço.")
+        with st.container(horizontal=True):
+            for label,route in [("Agenda","Agenda da casa"),("Posso comprar?","Simulador"),("Assistente","Inteligência")]:
+                if st.button(label,key="go214"+route):
+                    s["tools213"]=route;move("Mais")
+        left214,right214=st.columns(2)
+        with left214:
+            st.subheader("Próximos 7 dias")
+            movements=[a for a in future213 if a[0]<=today+timedelta(days=7)]
+            def row214(d,n,v):
+                mon="JAN FEV MAR ABR MAI JUN JUL AGO SET OUT NOV DEZ".split()[d.month-1]
+                return f'<div class="row214 nrline"><div class="day214">{d:%d}<small>{mon}</small></div><div style="flex:1;overflow-wrap:anywhere">{esc(n)}</div><b style="color:{"var(--accent)" if v>0 else "var(--ink)"}">{money(v)}</b></div>'
+            if movements:box("".join(row214(*r) for r in movements[:5]))
+            else:st.caption("Nenhum compromisso previsto.")
+            if len(movements)>5:st.caption(f"Mais {len(movements)-5} na agenda.")
+        with right214:
+            st.subheader("Planos da casa")
+            plans=[]
+            if home.get("shopcap"):
+                market=sum(x["v"] for x in t if x["typ"]=="Despesa" and x["cat"]==home.get("shopcat","Mercado") and ym(x.get("purchase") or x["date"])==cur)
+                plans.append((home.get("shopcat","Mercado"),market,home["shopcap"]))
+            for b in get("budget"):
+                if b["name"] not in [p[0] for p in plans]:plans.append((b["name"],sum(x["v"] for x in t if x["typ"]=="Despesa" and ym(x["date"])==cur and x["cat"]==b["name"]),b["v"]))
+            plans=plans[:2]+[(g["name"],g["initial"]+sum(-sign(x) for x in t if x.get("goal")==g["id"] and day(x["date"])<=today),g["v"]) for g in get("goal")][:2]
+            if plans:box("".join(line(n,f"{v/limit:.0%}" if limit else "—",money(v)+" de "+money(limit))+bar(v,limit) for n,v,limit in plans))
+            else:st.caption("Cadastre orçamentos e metas em Mais.")
+        with st.expander("Como chegamos aos valores"):
+            box(line("Caixa atual",money(cash))+line("Pagamentos até o fim do mês",money(-pending))+line("Reserva",money(-home["reserve"]))+line("Lista de compras aberta",money(-planned214))+line("Saldo livre",money(safe214))+line("Fim do mês com entradas previstas",money(projected-planned214)))
+            st.caption("Saldo livre e limite diário ignoram novas entradas e deduzem a lista uma vez. O limite respeita também o orçamento restante. O gráfico usa apenas movimentos cadastrados, antes da reserva e da lista. Vincule compras já lançadas para evitar dupla contagem temporária.")
+        with st.expander("Últimos lançamentos"):
+            display(sorted([x for x in t if day(x["date"])<=today],key=lambda x:x["date"],reverse=True)[:8])
+        if any(x.get("review") for x in t) or any(not c.get("cut") for c in cards):st.warning("Confira itens pendentes no extrato e cartões sem fechamento. Saldos provisórios.")
+        last_month=ym(shift(today,-1))
+        if last_month>=ym(home["start"]) and not state.get("close"+last_month,{}).get("closed"):st.caption("Resumo de "+monthlabel(last_month)+" disponível em Mais → Relatórios.")
+    elif page=="Compras":
+        goods=[x for x in get("grocery") if not x.get("removed")]
+        byname={normshop(x["name"]):x for x in goods}
+        orders=get("shoporder")
+        book=pricebook(orders)
+        def estimate(x):
+            h=book.get(normshop(x["name"]))
+            return x["v"] or (x["q"]*h[-1][1] if h else 0)
+        cart=[x for x in goods if x["cart"]]
+        waiting=[x for x in goods if not x["cart"]]
+        total=sum(x["v"] for x in cart)
+        missing=sum(not estimate(x) for x in goods)
+        projected_shop=sum(estimate(x) for x in goods)
+        category=home.get("shopcat","Mercado")
+        cap=home.get("shopcap",0)
+        used=sum(x["v"] for x in t if x["typ"]=="Despesa" and x["cat"]==category and ym(x.get("purchase") or x["date"])==cur)
+        remaining=cap-used-projected_shop
+        st.html("""<style>
+        .st-key-shopmode,.st-key-shopmode [data-testid=stRadio],.st-key-shopmode [role=radiogroup]{width:100%!important;max-width:100%!important}.st-key-shopmode [role=radiogroup]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;flex-wrap:nowrap!important;background:var(--paper);padding:4px;border:1px solid var(--edge);border-radius:15px;gap:1px!important}
+        .st-key-shopmode [role=radiogroup] label{width:100%!important;min-width:0!important;margin:0!important;flex:1!important;justify-content:center;min-height:42px;border-radius:11px;padding:0!important;gap:0!important}
+        .st-key-shopmode [role=radiogroup] label>div>div:first-child{position:absolute!important;opacity:0!important;width:0!important} .st-key-shopmode [role=radiogroup] label{align-items:center!important;display:flex!important} .st-key-shopmode [role=radiogroup] label div:has(p){gap:0!important;padding:0!important;margin:0!important}
+        .st-key-shopmode [role=radiogroup] label:has(input:checked){background:#096650}
+        .st-key-shopmode [role=radiogroup] label:has(input:checked) p{color:white!important}
+        .st-key-shopmode [role=radiogroup] label:focus-within{outline:2px solid #4ac3ab}
+        .st-key-shopmode [role=radiogroup] label p{font-size:clamp(11px,2.95vw,14px)!important;font-weight:600}
+        .shopsummary{background:linear-gradient(110deg,#102f47,#116257);color:white;padding:21px 26px;border-radius:20px;display:grid;grid-template-columns:1.2fr 1fr 1fr;align-items:center;gap:15px}
+        .shopsummary small{display:block;color:#d5ebe7;font-size:13px}.shopsummary b{display:block;font-size:23px;letter-spacing:-.5px;margin:3px 0}
+        .shopsummary div:first-child b{font-size:32px}.shopsummary em{font-size:12px;color:#b6f5da;font-style:normal}
+        .shopline{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:15px;overflow-wrap:anywhere}.shopline small{display:block;font-size:12px;color:var(--ink);opacity:.75}.shopline strong{white-space:nowrap;font-size:14px}
+        div[class*=st-key-srow]{background:var(--paper);border:1px solid var(--edge);border-radius:15px;padding:8px 13px}
+        div[class*=st-key-srow] [data-testid=stHorizontalBlock]{flex-wrap:nowrap!important;gap:10px!important}
+        div[class*=st-key-srow] [data-testid=stColumn]{min-width:0!important;flex:1!important}
+        div[class*=st-key-srow] [data-testid=stColumn]:first-child,div[class*=st-key-srow] [data-testid=stColumn]:last-child{flex:0 0 44px!important}
+        div[class*=st-key-srow] button{min-height:44px!important;padding:0!important}
+        @media(max-width:680px){.shopsummary{padding:16px;grid-template-columns:1fr 1fr;gap:9px}.shopsummary div:first-child{grid-column:span 2}.shopsummary div:first-child b{font-size:26px}.shopsummary b{font-size:17px}.shopsummary small,.shopsummary em{font-size:11px}.shopline{font-size:14px}.shopline strong{font-size:12px}div[class*=st-key-srow]{padding:6px 8px}}
+        </style>""")
+        st.subheader("Compras da casa")
+        st.html(f"""<div class="shopsummary"><div><small>No carrinho · {len(cart)} de {len(goods)} produtos</small><b>{money(total)}</b><em>{len(waiting)} para pegar · {missing} sem estimativa</em></div><div><small>Lista completa · estimativa</small><b>{money(projected_shop)}</b><em>{money(projected_shop-total)} além do carrinho</em></div><div><small>{'Saldo projetado' if cap else 'Gasto no mês'} · {esc(category)}</small><b>{money(remaining if cap else used)}</b><em>{money(used)+' de '+money(cap) if cap else 'Defina um limite em Histórico'}</em></div></div>""")
+        if cap and 0<=remaining<cap*.15:st.info("A lista e os gastos do mês já comprometem mais de 85% do limite.")
+        if cap and remaining<0:st.warning("Estimativa acima do limite em "+money(-remaining))
+        if missing:st.caption("Produtos sem preço ficam fora da estimativa. O carrinho soma apenas preços informados.")
+        modes=["Lista","Importar","Cupom","Finalizar","Histórico","Despensa"]
+        mode=st.radio("Área de compras",modes,horizontal=True,label_visibility="collapsed",key="shopmode")
+        st.html("""<style>.st-key-shopmode [role=radiogroup]{grid-template-columns:repeat(6,minmax(0,1fr))!important}@media(max-width:670px){.st-key-shopmode [role=radiogroup]{grid-template-columns:repeat(3,minmax(0,1fr))!important}}</style>""")
+        def cashinput(label,v=0,key=None):
+            return cents(st.number_input(label,0.,999999.99,v/100,step=.1,format="%.2f",key=key))
+        def remember(action,changes):
+            s.pop("shopedit",None)
+            save(action,changes)
+        expiring=[l["name"] for l in get("lot") if l["q"] and l["expiry"] and day(l["expiry"])<=today+timedelta(days=7)]
+        if expiring and mode=="Lista":st.warning("Vencidos ou com validade em até 7 dias · "+", ".join(expiring[:6]))
+        if mode=="Despensa":
+            st.caption("Estoque em embalagens. Finalizar uma compra adiciona os produtos automaticamente. Registre o consumo por lote.")
+            with st.expander("Cadastrar estoque existente"):
+                with st.form("stockadd",clear_on_submit=True):
+                    nm=st.text_input("Produto",max_chars=100)
+                    num=st.number_input("Embalagens",1,999)
+                    valid=st.date_input("Validade",None)
+                    if st.form_submit_button("Guardar") and normshop(nm):remember("Estoque inicial",[item("lot",nm,q=num,expiry=str(valid or ""))])
+            lots=[x for x in get("lot") if x["q"]]
+            if not lots:st.info("O estoque começa com o cadastro manual ou a próxima compra finalizada.")
+            for lot in sorted(lots,key=lambda x:x["expiry"] or "9999"):
+                e=lot["expiry"]
+                left=(day(e)-today).days if e else None
+                note="Sem validade" if left is None else "Vencido" if left<0 else "Vence hoje" if left==0 else f"Vence em {left} dias"
+                if left is not None and left<=7:st.warning(lot["name"]+" · "+note)
+                with st.expander(f"{lot['name']} · {lot['q']} un. · {note}"):
+                    with st.form("lot"+lot["id"]+str(serial)):
+                        count=st.number_input("Quantidade restante",0,999,lot["q"])
+                        valid=st.date_input("Validade",day(e) if e else None)
+                        if st.form_submit_button("Atualizar estoque"):remember("Conferir estoque",[dict(lot,q=count,expiry=str(valid or ""))])
+                    if normshop(lot["name"]) not in byname and st.button("Repor na lista",key="rep"+lot["id"]):remember("Reposição",[product(lot["name"])])
+        elif mode=="Lista":
+            with st.expander("Código de barras · câmera ou foto"):
+                source=st.radio("Origem",["Foto","Câmera"],horizontal=True)
+                pic=st.camera_input("Fotografe o código") if source=="Câmera" else st.file_uploader("Foto do código",type=["jpg","png","jpeg"])
+                if pic and st.button("Ler código"):
+                    try:s["code213"]=scan213(pic)
+                    except Exception:st.warning("Centralize um único código ou digite os números abaixo.")
+                code=st.text_input("Código do produto",key="code213",max_chars=14)
+                st.caption("O primeiro cadastro associa um código ao nome usado na casa. Não há consulta a catálogos externos.")
+                if re.fullmatch(r"\d{8}|\d{12,14}",code):
+                    rec=state.get("barcode"+code)
+                    title=st.text_input("Produto",rec["name"] if rec else "",key="bar"+code,max_chars=100)
+                    if st.button("Salvar código e incluir uma unidade") and normshop(title):
+                        old=byname.get(normshop(title))
+                        if old and old["q"]>=999:st.warning("Limite de quantidade atingido.")
+                        else:
+                            new=product(title) if not old else dict(old,q=old["q"]+1,v=round(old["v"]*(old["q"]+1)/old["q"]),cart=False)
+                            remember("Produto pelo código",[dict(item("barcode",title),id="barcode"+code),new])
+            with st.container(horizontal=True,vertical_alignment="center",gap="small"):
+                with st.popover("Adicionar",icon=":material/add:"):
+                    with st.form("addshop",clear_on_submit=True):
+                        n=st.text_input("Produto",max_chars=100)
+                        q=st.number_input("Quantidade",1,999)
+                        v=cashinput("Preço unitário estimado (R$)")
+                        if st.form_submit_button("Incluir na lista"):
+                            if normshop(n) in byname:st.warning("Já está na lista. Edite a quantidade.")
+                            else:
+                                try:new=product(n,q,v*q)
+                                except ValueError:st.warning("Confira o nome e o valor.")
+                                else:remember("Adicionar produto",[new])
+                if st.button("Atualizar"):
+                    s.pop("raw",None);st.rerun()
+                focus=st.toggle("Só pendentes")
+            sections=sorted(set(x["aisle"] for x in goods))
+            if len(goods)>8:
+                select=st.selectbox("Corredor",["Todos"]+sections)
+                if select!="Todos":sections=[select]
+            if not goods:st.info("Adicione um produto ou abra Importar para trazer a lista da Alexa.")
+            st.html("""<style>
+            .st-key-goods214 [data-testid=stVerticalBlock]{gap:7px!important}
+            body .st-key-goods214 div[class*=st-key-srow]{padding:2px 8px!important;border:1px solid var(--edge)!important;border-radius:13px!important;background:var(--paper);box-shadow:0 2px 4px #0a334003;transition:border-color .16s}
+            body .st-key-goods214 div[class*=st-key-srow]:hover{border-color:#65aa9f!important}
+            body .st-key-goods214 div[class*=st-key-srowDone]{background:color-mix(in srgb,var(--paper) 94%,#16a585)!important;border-color:color-mix(in srgb,var(--edge) 63%,#54b39e)!important}
+            .st-key-goods214 div[class*=st-key-srow] button{box-shadow:none!important;background:transparent!important;border:0!important;border-radius:10px!important;min-height:44px!important}
+            .st-key-goods214 div[class*=st-key-srow] button:hover{background:#91aca524!important}
+            .st-key-goods214 div[class*=st-key-pick] button p{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--paper);border:1px solid #a9c2c8;color:var(--accent)!important;font-size:15px;font-weight:600}
+            .st-key-goods214 div[class*=st-key-srowDone] div[class*=st-key-pick] button p{background:#0b806d!important;border-color:#0b806d;color:white!important}
+            .st-key-goods214 div[class*=st-key-edit] button p{letter-spacing:1.6px;color:var(--soft)!important;font-size:12px}
+            .product214{display:flex;align-items:center;justify-content:space-between;gap:10px;line-height:1.25;min-height:42px;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+            .product214 strong{font-weight:610}.product214 small{font-size:12px;display:block;color:var(--soft);margin-top:2px}
+            .product214 b{font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.25px}
+            .group214{color:var(--soft);display:flex;gap:10px;align-items:center;font-size:12px;text-transform:uppercase;letter-spacing:1.1px;font-weight:650;margin:10px 1px 0}
+            .group214:after{content:"";flex:1;height:1px;background:var(--edge)}
+            @media(max-width:680px){body .st-key-goods214 div[class*=st-key-srow]{padding:1px 2px!important}.st-key-goods214 [data-testid=stHorizontalBlock]{gap:3px!important}.product214{font-size:14px}.product214 small{font-size:11px}}
+            </style>""")
+            with st.container(key="goods214"):
+                for group in sections:
+                    entries=[x for x in goods if x["aisle"]==group and not(focus and x["cart"])]
+                    if not entries:continue
+                    st.html(f'<div class="group214">{esc(group)} · {sum(bool(x["cart"]) for x in entries)}/{len(entries)}</div>')
+                    for x in sorted(entries,key=lambda x:(x["cart"],x["name"])):
+                        k=x["id"]
+                        with st.container(key=("srowDone" if x["cart"] else "srowWait")+k):
+                            a,b,c=st.columns([1,8,1],vertical_alignment="center")
+                            if a.button("✓" if x["cart"] else "＋",key="pick"+k,type="primary" if x["cart"] else "secondary",width="stretch",help="Devolver à lista" if x["cart"] else "Conferir preço e pegar"):
+                                if x["cart"]:remember("Voltar à lista",[dict(x,cart=False)])
+                                else:s.shopedit=k
+                            price=estimate(x)
+                            desc=str(x["q"])+" un. · "+("No carrinho" if x["cart"] else "Estimativa" if price else "Informar preço")
+                            if x["q"]>1 and price:desc+=" · "+money(round(price/x["q"]))+"/un."
+                            b.html(f"""<div class="product214"><div><strong>{esc(x["name"])}</strong><small>{desc}</small></div><b style="color:{'var(--accent)' if x['cart'] else 'var(--ink)'}">{money(price) if price else '—'}</b></div>""")
+                            if c.button("•••",key="edit"+k,width="stretch",help="Editar produto"):s.shopedit=k
+                        if s.get("shopedit")==k:
+                            with st.form("editprod"+k+str(serial)):
+                                name=st.text_input("Nome do produto",x["name"],max_chars=100)
+                                qty=st.number_input("Unidades",1,999,x["q"])
+                                unit=cashinput("Preço por unidade (R$)",round(price/x["q"]))
+                                st.caption("Para produtos por peso, use uma unidade e o valor total da embalagem.")
+                                family=st.text_input("Produto para comparar",x.get("family",x["name"]),max_chars=80)
+                                brand=st.text_input("Marca",x.get("brand",""),max_chars=60)
+                                units=["un","kg","L"]
+                                u=st.selectbox("Unidade de comparação",units,index=units.index(x.get("unit","un")))
+                                size=st.number_input("Conteúdo por embalagem · 500 g = 0,5 kg",0.001,10000.,float(x.get("size",1)),format="%.3f")
+                                pick=st.form_submit_button("Confirmar no carrinho",type="primary")
+                                change=st.form_submit_button("Salvar na lista")
+                                remove=st.form_submit_button("Remover produto")
+                                if remove:remember("Remover produto",[dict(x,removed=True)])
+                                if pick or change:
+                                    if qty*unit>99999999 or not normshop(name) or byname.get(normshop(name),x)["id"]!=k or (pick and not unit):st.warning("Confira nome, duplicidade e preço.")
+                                    else:remember("Atualizar produto",[dict(x,name=name.strip(),aisle=aisle(name),v=qty*unit,q=qty,cart=pick,family=family.strip() or name.strip(),brand=brand.strip(),size=size,unit=u)])
+                            if st.button("Cancelar",key="cancel"+k):s.pop("shopedit",None);st.rerun()
+            suggested=list(replen(book,set(byname)|{normshop(l["name"]) for l in get("lot") if l["q"] and (not l["expiry"] or day(l["expiry"])>=today)},today))
+            if suggested:
+                with st.expander(f"Reposição sugerida · {len(suggested)}"):
+                    picked=st.multiselect("Consumo habitual sem estoque disponível",[n for n,g in suggested],default=[n for n,g in suggested],format_func=lambda n:n+" · a cada "+str(dict(suggested)[n])+" dias")
+                    if st.button("Incluir na lista",disabled=not picked,key="replen214"):remember("Reposição em lote",[product(n) for n in picked])
+            st.caption("Lista compartilhada entre os perfis da casa. Use Atualizar para conferir mudanças de outro dispositivo.")
+        elif mode in ("Importar","Cupom"):
+            slip=mode=="Cupom"
+            st.markdown("**Conferir cupom fiscal**" if slip else "**Importar lista padrão da Alexa**")
+            st.caption("Use até seis imagens nítidas. Confira o texto antes de continuar. As fotos não são gravadas no diário." if slip else "Faça capturas da lista no aplicativo Alexa ou cole um produto por linha. A importação é manual e não altera a Alexa.")
+            key=mode+str(serial)
+            uploads=st.file_uploader("Imagens JPG ou PNG",type=["png","jpg","jpeg"],accept_multiple_files=True,key="files"+key)
+            if st.button("Ler imagens",disabled=not uploads):
                 try:
-                    new = ws.get_all_values()
-                except Exception:
-                    st.caption("Sem atualização. Confira a conexão.")
-                    return
-                if new != s.raw:
-                    s.raw = new
-                    s.sync = time.time()
-                    st.rerun()
+                    with st.spinner("Lendo produtos…"):s["txt"+key]=readshop(uploads)
+                except Exception:st.error("Confira os arquivos, os limites de 6 fotos e 12 MB por foto e a instalação do Tesseract. Você também pode colar o texto.")
+            text=st.text_area("Texto para revisão",height=166,placeholder="Arroz 29,90\nLeite 12,00\nTOTAL 41,90" if slip else "2 leite\nArroz 5 kg\nCafé",key="txt"+key)
+            if not slip and text.strip():
+                try:parsed=listread(text)
+                except ValueError:st.error("Confira quantidades, nomes e linhas muito longas.");st.stop()
+                options={x["name"]:x for x in parsed if normshop(x["name"]) not in byname}
+                st.caption("Repetições de nome são ignoradas. Mantenha a quantidade desejada em uma única linha. Confira se há itens já comprados ou textos da tela.")
+                if len(parsed)>len(options):st.info("Já na lista · "+", ".join(x["name"] for x in parsed if x["name"] not in options))
+                selected=st.multiselect("Produtos novos",list(options),default=list(options),format_func=lambda n:str(options[n]["q"])+" × "+n)
+                if st.button("Importar selecionados",disabled=not selected,type="primary"):remember("Importação revisada da Alexa",[options[n] for n in selected])
+            if slip and text.strip():
+                items,detected=slipread(text)
+                st.caption("Uma linha por produto, com o total da linha no final. Corrija descontos e remova dados fiscais. Cada produto deve aparecer uma única vez. Aplique quantidades inteiras ou use uma embalagem para itens por peso.")
+                if not items:st.warning("Nenhum preço reconhecido. Exemplo · Arroz 29,90")
+                else:
+                    salt=hashlib.sha256(text.encode()).hexdigest()[:12]+key
+                    with st.form("receipt"+salt):
+                        options=["Novo produto"]+[x["name"] for x in goods]
+                        changes=[];seen=set();invalid=False
+                        for i,(n,v) in enumerate(items):
+                            old=byname.get(normshop(n))
+                            ref=str(i)+salt
+                            target=st.selectbox("Vincular · "+n,options,index=options.index(old["name"]) if old else 0,key="ln"+ref)
+                            name=n if target==options[0] else target
+                            prev=byname.get(normshop(name))
+                            q=st.number_input("Quantidade · "+name,1,999,prev["q"] if prev else 1,key="qty"+ref)
+                            price=cashinput("Valor total · "+name,v,key="price"+ref)
+                            if not price or not normshop(name) or normshop(name) in seen:invalid=True
+                            seen.add(normshop(name))
+                            changes.append(dict(prev or product(name),v=price,q=q,cart=True))
+                        dueval=cashinput("Total final impresso no cupom",detected)
+                        st.caption("Os itens conferidos substituem o carrinho. Os demais voltam à lista. A despesa só é registrada em Finalizar.")
+                        if st.form_submit_button("Conferir e aplicar ao carrinho"):
+                            vs=sum(x["v"] for x in changes)
+                            if invalid or vs!=dueval:st.warning("Soma das linhas · "+money(vs)+". Confira total, duplicidades e preços.")
+                            else:remember("Cupom revisado",changes+[dict(x,cart=False) for x in cart if normshop(x["name"]) not in seen])
+        elif mode=="Finalizar":
+            if not cart:st.info("O carrinho está vazio. Confirme os produtos na lista ou importe um cupom.")
+            else:
+                box("".join(line(x["name"],money(x["v"]),str(x["q"])+" un.") for x in cart)+line("Total",money(total)))
+                store=st.text_input("Estabelecimento","Supermercado",max_chars=80)
+                when=st.date_input("Data da compra",today,max_value=today)
+                usedids={x["txid"] for x in orders}
+                matches=[x for x in t if x["typ"]=="Despesa" and x["v"]==total and (x.get("purchase") or x["date"])==str(when)]
+                available=[x for x in matches if x["id"] not in usedids]
+                if matches:st.warning("Já há despesa com esse valor e data. Confira o extrato antes de prosseguir.")
+                link=st.selectbox("Registro financeiro",[x["id"] for x in available]+[""],format_func=lambda i:"Vincular · "+state[i]["name"]+" · "+state[i]["cat"]+" · "+i[:6] if i else "Criar despesa em "+category)
+                if link:st.caption("A categoria e a conta originais serão mantidas. O limite considera apenas a categoria "+category+".")
+                else:
+                    owner="Ambos"
+                    source=st.selectbox("Pagamento",[x["id"] for x in banks+cards],format_func=lambda k:("Cartão · " if state[k]["kind"]=="card" else "Conta · ")+state[k]["name"])
+                if waiting:st.caption(f"{len(waiting)} produto(s) permanecerão na lista.")
+                if st.checkbox("Conferi o total e o extrato e quero finalizar esta compra",key="approve"+head+str(link)+str(when)):
+                    if st.button("Confirmar compra · "+money(total),type="primary",width="stretch"):
+                        changes=[]
+                        if not link:
+                            cc=state[source] if state[source]["kind"]=="card" else None
+                            changes=splitbuy(store.strip() or "Mercado",total,when,1,cc,bank="cash" if cc else source,owner=owner,cat=category)
+                            link=changes[0]["id"]
+                        changes.extend(item("lot",x["name"],q=x["q"],expiry="") for x in cart)
+                        changes.append(item("shoporder",store.strip() or "Mercado",total,date=str(when),lines=cart,txid=link))
+                        remember("Compra finalizada",changes+[dict(x,removed=True) for x in cart])
+        else:
+            with st.expander("Limite mensal e categoria",expanded=not cap):
+                st.caption("Limite de acompanhamento separado do orçamento geral. Conta as despesas dessa categoria pela data de compra, inclusive no crédito.")
+                with st.form("limitshop"):
+                    cat=st.text_input("Categoria exata no extrato",category,max_chars=60)
+                    limit=cashinput("Limite mensal · zero desativa",cap)
+                    if st.form_submit_button("Salvar limite") and cat.strip():remember("Limite de compras",[dict(home,shopcap=limit,shopcat=cat.strip())])
+            st.markdown("**A mesma lista em outras lojas**")
+            comparisons=compare214(orders,goods)
+            if comparisons:
+                box("".join(line(n,money(cost),f"{hits}/{len(goods)} produtos · preço mais antigo de {br(d)}"+(" · parcial" if hits<len(goods) else "")) for hits,cost,n,d in comparisons))
+                st.caption("Apenas totais de listas completas são comparáveis. Último preço pago por nome e unidade, sem consulta externa.")
+            else:st.caption("Inclua itens com histórico de compras para comparar a cesta.")
+            raises,months214=shopping214(orders,today)
+            if raises:st.warning("Aumentos acima de 10% desde a compra anterior · "+", ".join(f"{n} +{pct:.0f}%" for n,pct in raises))
+            if months214:
+                st.markdown("**Economia estimada por mês**")
+                box("".join(line(monthlabel(m),money(v),"Diferença frente ao preço anterior · negativo indica aumento") for m,v in sorted(months214.items(),reverse=True)[:12]))
+            st.markdown("**Comparar preços**")
+            nbase,idx=basket213(orders,cur)
+            st.caption(f"Variação média da cesta · {idx:+.1f}% · {nbase} combinações de produto, marca e unidade nos dois meses. Pesos iguais." if nbase else "A variação da cesta exige compras comparáveis neste mês e no anterior.")
+            options=sorted({(normshop(x.get("family") or x["name"]),x.get("unit","un")) for r in orders for x in r["lines"]})
+            if options:
+                family,u=st.selectbox("Produto e unidade",options,format_func=lambda a:a[0].title()+" · "+a[1])
+                latest={}
+                for r in sorted(orders,key=lambda x:x["date"]):
+                    for x in r["lines"]:
+                        if (normshop(x.get("family") or x["name"]),x.get("unit","un"))==(family,u):
+                            latest[r["name"],x.get("brand") or "Sem marca"]=(unit213(x),r["date"])
+                box("".join(line(store+" · "+brand,money(round(v))+"/"+u,br(d)+(" · menor preço registrado" if i==0 else "")) for i,((store,brand),(v,d)) in enumerate(sorted(latest.items(),key=lambda a:a[1][0]))))
+                st.caption("Última compra em cada loja e marca. Preços históricos, sem consulta de ofertas atuais.")
+            st.markdown("**Histórico de preços por unidade**")
+            st.caption("Compare produtos de mesma marca e tamanho usando sempre o mesmo nome. Após três datas de compra, a lista sugere reposição pelo intervalo mediano.")
+            for key,h in sorted(book.items()):
+                d,v,n=h[-1]
+                box(line(n,money(v),br(d)+(" · anterior "+money(h[-2][1])+f" · {(v/h[-2][1]-1)*100:+.1f}%" if len(h)>1 and h[-2][1] else "")))
+            if not orders:st.info("As compras finalizadas aparecerão aqui.")
+            for r in sorted(orders,key=lambda a:a["date"],reverse=True):
+                with st.expander(br(r["date"])+" · "+r["name"]+" · "+money(r["v"])):
+                    linked=state.get(r["txid"],{})
+                    if linked.get("deleted") or linked.get("v")!=r["v"]:st.warning("Lançamento alterado ou excluído. Este histórico preserva a compra original.")
+                    for x in r["lines"]:st.write(str(x["q"])+" × "+x["name"]+" · "+money(x["v"]))
 
-        refresh()
     elif page == "Contas":
         st.subheader("Contas da casa")
         m = month("mb")
@@ -1602,9 +2213,7 @@ def run():
                 v = val("Valor previsto", b.get("v", 0))
                 k = st.number_input("Dia de vencimento", 1, 31, b.get("k", 5))
                 cat = st.text_input("Categoria", b.get("cat", "Casa"))
-                o = st.selectbox(
-                    "Responsável", owners, index=owners.index(b.get("owner", "Ambos"))
-                )
+                o = "Ambos"
                 if st.form_submit_button("Salvar conta") and n.strip() and v:
                     z = item("bill", n, v, o, k=k, cat=cat, from_month=m)
                     if i:
@@ -1695,7 +2304,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
         n = st.text_input("Descrição", n0, key=f"name{serial}")
         matches = [x for x in t if n.strip() and n.lower() in x["name"].lower()]
         suggestion = Counter(x["cat"] for x in matches).most_common(1)
-        typ = st.selectbox("Movimento", ["Despesa", "Receita", "Transferência"])
+        typ = st.selectbox("Movimento", ["Despesa", "Receita"] + (["Transferência"] if len(banks)>1 else []))
         methods = {
             "Pix": "Pix",
             "Débito": "Débito",
@@ -1722,14 +2331,14 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 v = val("Valor total (R$)", v0)
                 d = st.date_input("Data", d0)
             with r:
-                o = st.selectbox("Responsável", owners)
+                o = "Ambos"
                 cat = st.text_input(
                     "Categoria",
                     suggestion[0][0] if suggestion else "Outros",
                     key="cat" + str(serial) + str(len(matches)),
                 )
             q = st.number_input("Parcelas", 1, 60, q0) if typ == "Despesa" else 1
-            payer = st.selectbox("Quem pagou ou vai pagar?", owners)
+            payer = "Ambos"
             ignore = st.checkbox("Permitir repetição de lançamento semelhante")
             if st.form_submit_button("Confirmar lançamento", type="primary"):
                 if not n.strip() or v < q or (dest and dest == bank):
@@ -1822,9 +2431,8 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
     elif page == "Extrato":
         st.subheader("Movimentações")
         m = month("me")
-        l, r = st.columns(2)
-        o = l.selectbox("Visão", ["Todos"] + owners)
-        term = r.text_input("Descrição ou categoria")
+        o="Todos"
+        term=st.text_input("Descrição ou categoria")
         data = sorted(
             [
                 x
@@ -1878,14 +2486,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                             day(x["date"]),
                             disabled=bool(x.get("card")),
                         )
-                        resp = st.selectbox(
-                            "Responsável", owners, index=owners.index(person(x))
-                        )
-                        paidby = st.selectbox(
-                            "Pago por",
-                            owners,
-                            index=owners.index(x.get("payer", "Ambos")),
-                        )
+                        resp=paidby="Ambos"
                         omit = x.get("old") and st.checkbox(
                             "Pagamento histórico já contabilizado nas compras"
                         )
@@ -1963,7 +2564,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
         pages = [
             "Cartões",
             "Orçamento",
-            "Família",
+            "Agenda da casa",
             "Patrimônio",
             "Metas",
             "Inteligência",
@@ -1971,7 +2572,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
             "Relatórios",
             "Backup e histórico",
         ]
-        p = st.selectbox("Mais ferramentas", pages)
+        p = st.selectbox("Mais ferramentas", pages,key="tools213")
         st.subheader(p)
         if p == "Cartões":
             for c in cards:
@@ -1984,10 +2585,25 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 st.html(
                     f"""<div class="nrhero" style="background:linear-gradient(125deg,#0c233a,{color})"><div class="nrpair"><b>{esc(c['name'])}</b><span>{esc(c.get('brand',''))} •••• {esc(c.get('last',''))}</span></div><div class="nrsmall">Limite livre · {esc(c['owner'])}</div><div class="nrnum">{money(c['v']-used)}</div>{bar(used,c['v'])}<div class="nrpair"><span>Comprometido {money(used)}</span><span>Limite {money(c['v'])}</span></div></div>"""
                 )
+                with st.expander("Limite e compromissos · 12 meses",key="credit214"+cid):
+                    free=c["v"]-used
+                    st.caption("Liberação estimada após pagamento integral. A confirmação depende da operadora.")
+                    monthly=[]
+                    for j in range(12):
+                        m214=ym(shift(today,j))
+                        part=sum(v for k,v in cycles if ym(k)==m214 or (not j and ym(k)<cur))
+                        free+=part
+                        income=sum(x["v"] for x in t if x["typ"]=="Receita" and ym(x["date"])==m214)
+                        monthly.append({"Mês":monthlabel(m214),"Faturas":money(part),"Limite após pagar":money(free),"Renda comprometida":f"{part/income:.1%}" if income else "Sem renda prevista"})
+                    st.dataframe(monthly,hide_index=True,width="stretch")
+                    for x in t:
+                        seq=re.search(r"\((\d+)/(\d+)\)$",x["name"])
+                        if seq and seq[1]==seq[2] and x.get("card")==cid and today<=day(x["date"])<=today+timedelta(days=90):st.caption("Última parcela · "+x["name"]+" · "+br(x["date"]))
                 if c.get("cut"):
-                    best = shift(today, int(today.day > c["cut"]), c["cut"])
+                    closing214=shift(today,0,c["cut"])
+                    best=shift(today,int(today>closing214),c["cut"])
                     st.caption(
-                        f'Fecha dia {c["cut"]} · vence dia {c["due"]} · início estimado do próximo ciclo em {br(best)}. Confirme a data com o banco.'
+                        f'Fecha dia {c["cut"]} · vence dia {c["due"]} · melhor data estimada para comprar em {br(best)}. Confirme a data com o banco.'
                     )
                 else:
                     st.warning(
@@ -2111,9 +2727,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
             z = state.get(i, {})
             with st.form("budget" + i):
                 n = st.text_input("Categoria", z.get("name", ""))
-                o = st.selectbox(
-                    "Titular", owners, index=owners.index(z.get("owner", "Ambos"))
-                )
+                o = "Ambos"
                 v = val("Teto mensal", z.get("v", 0))
                 res = val("Reserva mensal da casa", home["reserve"])
                 if st.form_submit_button("Salvar orçamento"):
@@ -2121,70 +2735,36 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                     if n.strip():
                         data.append(dict(item("budget", n, v, o), id=i or uid()))
                     save("Orçamento", data)
-        elif p == "Família":
-            m = month("family")
-            if len(names) < 2:
-                st.info("Configure os dois perfis em usuarios.")
-                st.stop()
-            a, b = names[:2]
-            st.caption(
-                "O acerto considera despesas de responsabilidade compartilhada pagas individualmente."
-            )
-            mode = st.radio(
-                "Divisão",
-                ["Igual", "Proporcional às receitas", "Personalizada"],
-                horizontal=True,
-            )
-            income = [
-                sum(
-                    x["v"]
-                    for x in t
-                    if x["owner"] == o and x["typ"] == "Receita" and ym(x["date"]) == m
-                )
-                for o in (a, b)
-            ]
-            pct = 50
-            if mode == "Personalizada":
-                pct = st.slider("Parte de " + a, 0, 100, home.get("share", 50))
-            if mode.startswith("Proporcional"):
-                if not sum(income):
-                    st.warning(
-                        "Cadastre receitas individuais para o cálculo proporcional."
-                    )
-                    st.stop()
-                pct = 100 * income[0] / sum(income)
-            if st.button("Guardar percentual personalizado"):
-                save("Divisão", [dict(home, share=round(pct))])
-            common = [
-                x
-                for x in t
-                if x["owner"] == "Ambos"
-                and x["typ"] == "Despesa"
-                and ym(x["date"]) == m
-                and day(x["date"]) <= today
-            ]
-            paid = [sum(x["v"] for x in common if x.get("payer") == o) for o in (a, b)]
-            part = round(sum(paid) * pct / 100)
-            diff = paid[0] - part
-            box(
-                line(a, money(paid[0]), f"Parte de {pct:.1f}% · " + money(part))
-                + line(
-                    b,
-                    money(paid[1]),
-                    f"Parte de {100-pct:.1f}% · " + money(sum(paid) - part),
-                )
-            )
-            st.info(
-                (b + " deve compensar " + a if diff > 0 else a + " deve compensar " + b)
-                + " em "
-                + money(abs(diff))
-                if diff
-                else "Divisão equilibrada."
-            )
-            st.caption(
-                "Conta conjunta ou pagador não informado · "
-                + money(sum(x["v"] for x in common) - sum(paid))
-            )
+        elif p=="Agenda da casa":
+            st.caption("Compromissos de ambos os perfis. Valores vencidos em aberto entram na projeção de hoje.")
+            if not future213:st.info("Sem compromissos cadastrados nos próximos 90 dias.")
+            options214=[ym(shift(today,i)) for i in range(12)]
+            month214=st.selectbox("Mês da agenda",options214,format_func=monthlabel)
+            start214=day(month214+"-01")
+            end214=shift(start214,0,31)
+            marks=calendar214(start214,cards,t,cal)
+            colors={"Entrada":"#11a27b","Vencimento":"#dc6060","Fechamento":"#4080c9","Parcela":"#d99519","Meta":"#9670d5"}
+            st.html('<div style="display:flex;flex-wrap:wrap;gap:12px;font-size:13px">'+"".join(f'<span><b style="color:{v}">●</b> {k}</span>' for k,v in colors.items())+'</div>')
+            grid="".join(f'<b>{d}</b>' for d in "Seg Ter Qua Qui Sex Sáb Dom".split())
+            grid+="<span></span>"*start214.weekday()
+            for i in range(1,end214.day+1):
+                d=start214.replace(day=i)
+                dots="".join(f'<span style="color:{colors[k]}">●</span>' for k in dict.fromkeys(r[0] for r in marks[d]))
+                edge="var(--accent)" if d==today else "var(--edge)"
+                grid+=f'<div style="border:1px solid {edge};border-radius:10px;padding:5px 0;background:var(--paper)">{i}<div style="font-size:10px;min-height:14px">{dots}</div></div>'
+            st.html('<div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:4px;font-size:14px">'+grid+'</div>')
+            chosen=st.selectbox("Consultar dia",list(range(1,end214.day+1)),index=today.day-1 if month214==cur else 0,key="when214"+month214,format_func=lambda i:br(start214.replace(day=i)))
+            picked=start214.replace(day=chosen)
+            if picked>=today:st.metric("Caixa previsto ao fim do dia",money(cash+sum(v for d,n,v in cal(picked))))
+            if marks[picked]:box("".join(line(n,money(v) if v is not None else "—",kind) for kind,n,v in marks[picked]))
+            else:st.caption("Nenhum compromisso marcado para o dia.")
+            st.caption("Parcelas e aportes são detalhes. O caixa usa cada fluxo uma vez. Pagamentos em atraso entram na data de hoje. O calendário mostra o que está em aberto, mais fechamentos, parcelas e aportes.")
+            st.caption("Fluxos nos próximos 90 dias")
+            if future213:st.dataframe([dict(Data=br(d),Compromisso=n,Valor=money(v),Saldo_no_dia=money(series[(d-today).days])) for d,n,v in future213],hide_index=True,width="stretch")
+            st.markdown("**Atividade por perfil**")
+            st.caption("Mostra quem registrou cada operação. Todas as despesas pertencem à casa.")
+            who=st.selectbox("Filtrar registros",["Todos"]+list(users))
+            st.dataframe([dict(Quando=e["when"][:16].replace("T"," "),Perfil=e["user"],Operação=e["action"]) for e in reversed(events) if e["ok"] and who in ("Todos",e["user"])][:80],hide_index=True,width="stretch")
         elif p == "Patrimônio":
             assets = get("asset")
             total = wealth_now(state, bal, inv)
@@ -2222,13 +2802,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                             )
                         ],
                     )
-            st.caption(
-                "Divida o saldo inicial entre suas contas por meio de transferências. Cadastre somente bens e investimentos fora do saldo bancário e das metas."
-            )
-            with st.form("bank" + str(serial)):
-                n = st.text_input("Nova conta bancária")
-                if st.form_submit_button("Criar com saldo zero") and n.strip():
-                    save("Conta", [item("bank", n)])
+            st.caption("Conta compartilhada. Registre somente bens fora do saldo bancário e das metas.")
             options = {"": "Novo item", **opts(assets)}
             i = st.selectbox(
                 "Atualizar patrimônio", list(options), format_func=options.get
@@ -2293,6 +2867,9 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                             key="extra" + g["id"],
                         )
                     )
+                    if extra and left:
+                        duration=(left+extra-1)//extra
+                        st.caption(f"Com esse aporte, a meta leva {duration} mês(es). "+(f"Antecipação de {months-duration} mês(es)." if duration<months else "Prazo mantido." if duration==months else f"Atraso de {duration-months} mês(es)."))
                     if extra:
                         st.write(
                             "Conclusão estimada · "
@@ -2341,40 +2918,14 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                         "Meta", [item("goal", n, v, initial=0, target=str(d), img=img)]
                     )
         elif p == "Inteligência":
-            term = st.text_input(
-                "Pergunte por uma categoria ou descrição",
-                placeholder="Quanto gastamos com mercado nos últimos 3 meses?",
-            )
-            periods = st.slider("Meses incluindo o atual", 1, 24, 3)
-            match = re.search(r"(\d+)\s+mes", term)
-            if match:
-                periods = max(1, min(24, int(match[1])))
-            if "neste mês" in term.lower():
-                periods = 1
-            tokens = [
-                a
-                for a in re.findall(r"\w+", term.casefold())
-                if len(a) > 2
-                and a
-                not in "quanto gastamos gastei com nos nas últimos ultimos meses neste mês qual valor despesas foi gasto gastos este total".split()
-            ]
-            expenses = [x for x in t if x["typ"] == "Despesa"]
-            hist = {}
-            for i in reversed(range(periods)):
-                m = ym(shift(today, -i))
-                hist[m] = sum(
-                    x["v"]
-                    for x in expenses
-                    if ym(x["date"]) == m
-                    and all(
-                        w in (x["name"] + " " + x["cat"]).casefold() for w in tokens
-                    )
-                )
-            st.metric("Despesas encontradas", money(sum(hist.values())))
-            st.bar_chart(pd.Series({k: v / 100 for k, v in hist.items()}, name="R$"))
-            st.caption(
-                "Busca local por palavras e período. Inclui parcelas agendadas no mês."
-            )
+            st.caption("Assistente local · consulta os lançamentos da casa. Não envia dados para serviços de IA.")
+            term=st.text_input("Pergunte sobre os gastos, metas ou saldo",placeholder="Quanto gastamos com mercado nos últimos 3 meses?")
+            if not term:
+                term=st.selectbox("Perguntas rápidas",["Quanto teremos após pagar todas as faturas?","Quais despesas aumentaram?","Quanto economizar para as metas?","Qual o saldo em 90 dias?","Quanto gastamos com mercado nos últimos 3 meses?"])
+            st.info(ask213(term,t,today,get("goal"),cash,pending,projected,daily,series))
+            st.caption("Despesas por data de lançamento até hoje. No crédito, usa o vencimento. Metas sem data usam doze meses.")
+            expenses=[x for x in t if x["typ"]=="Despesa"]
+            if alerts213:box("".join(line(c,money(v),"Acima de 125% da média de "+money(a)+" nos meses com registros") for c,v,a in alerts213))
             st.subheader("Mudanças no orçamento")
             trends = []
             freq = defaultdict(set)
@@ -2405,11 +2956,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 if ym(shift(today, -3)) <= ym(x["date"]) <= cur:
                     freq[x["name"].casefold(), x["v"]].add(ym(x["date"]))
             st.subheader("Possíveis assinaturas")
-            recurring = [
-                line(n, money(v), f"{len(ms)} meses com o mesmo valor")
-                for (n, v), ms in freq.items()
-                if len(ms) >= 3
-            ]
+            recurring=[line(n,money(v),"Mesmo valor em pelo menos 3 dos últimos 4 meses · confira se ainda usa") for n,v in subs213]
             if recurring:
                 box("".join(recurring))
             else:
@@ -2442,10 +2989,22 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
             scenarios = splitbuy("Compra", v, today, n, c)
             end = day(scenarios[-1]["date"])
             mcount = (end.year - today.year) * 12 + end.month - today.month + 1
+            mcount=max(mcount,3)
             base = list(cal(shift(today, mcount - 1, 31)))
+            risks=stress214(cash,base,scenarios,today,shift(today,mcount-1,31),home["reserve"],spot,planned214)
+            danger=[monthlabel(k) for k,(aa,bb) in risks.items() if bb<0]
+            if c and v>c["v"]-sum(z for (i,_) ,z in inv.items() if i==c["id"]):st.warning("O cartão selecionado não comporta o valor integral.")
+            elif danger:st.warning("Risco de caixa negativo no parcelamento · "+", ".join(danger))
+            else:st.success("O parcelamento cabe no caixa projetado com os movimentos informados.")
+            st.caption("Inclui a lista aberta uma vez e a reserva em cada mês. Mínimos diários à vista e parcelado · "+money(min(z[0] for z in risks.values()))+" e "+money(min(z[1] for z in risks.values())))
+            if unknown214:st.warning("Lista com preços faltantes. A simulação está incompleta.")
+            if c:
+                cycle=ym(scenarios[0]["date"])
+                existing=sum(z for (i,d),z in inv.items() if i==c["id"] and ym(d)==cycle)
+                st.info(c["name"]+" · primeira fatura em "+br(scenarios[0]["date"])+" · de "+money(existing)+" para "+money(existing+scenarios[0]["v"]))
             out = []
-            a, b = cash - spot, cash
-            low = b
+            a, b = cash - spot-planned214, cash-planned214
+            low = float("inf")
             for i in range(mcount):
                 m = ym(shift(today, i))
                 delta = sum(z for d, _, z in base if ym(d) == m) - home["reserve"]
@@ -2457,6 +3016,8 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                     {
                         "Mês": monthlabel(m),
                         "Parcela": money(cost),
+                        "Menor caixa diário":money(risks[m][1]),
+                        "Renda na parcela":f"{cost/inc214:.1%}" if (inc214:=sum(x["v"] for x in t if x["typ"]=="Receita" and ym(x["date"])==m)) else "Sem renda prevista",
                         "Caixa à vista": money(a),
                         "Caixa parcelado": money(b),
                         "Acima do orçamento": (
@@ -2480,6 +3041,13 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 "Projeção com entradas cadastradas, reserva mensal e compromissos conhecidos. Sem supor salários futuros ou juros adicionais."
             )
             for g in get("goal"):
+                held=g["initial"]+sum(-sign(x) for x in t if x.get("goal")==g["id"] and day(x["date"])<=today)
+                remaining214=max(0,g["v"]-held)
+                if remaining214:
+                    target214=day(g.get("target") or str(shift(today,12)))
+                    span=max(1,(target214.year-today.year)*12+target214.month-today.month)
+                    due214=(remaining214+span-1)//span
+                    st.caption(g["name"]+" · aporte mensal para o prazo atual "+money(due214)+". Com a primeira parcela e o mesmo valor mensal disponível, sobrariam "+money(max(0,due214-scenarios[0]["v"]))+" para a meta.")
                 st.write(
                     g["name"]
                     + " · se o valor à vista fosse destinado a esta meta, cobriria "
@@ -2503,7 +3071,17 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 "Resultado": (rec - exp) / 100,
                 "Variação das despesas": (exp - prev) / 100,
             }
+            top=Counter()
+            for entry in t:
+                if ym(entry["date"])==m and entry["typ"]=="Despesa":top[entry["cat"]]+=entry["v"]
+            st.info(f"{monthlabel(m)} · resultado de {money(rec-exp)} · despesas {money(exp-prev)} em relação ao mês anterior." + (" Maior categoria · "+top.most_common(1)[0][0]+" ("+money(max(top.values()))+")." if top else ""))
+            changes214=variance214(t,m)
+            if changes214:
+                st.caption("Categorias que mais explicam a variação das despesas · mês selecionado menos mês anterior")
+                box("".join(line(k,money(v),"Aumento" if v>0 else "Redução") for k,v in changes214[:4]))
             box("".join(line(k, money(round(v * 100))) for k, v in stats.items()))
+            previous_income214=totals(ym(shift(start,-1)))[0]
+            box(line("Resultado anterior",money(previous_income214-prev),"Receitas "+money(previous_income214)+" · despesas "+money(prev))+line("Mudança do resultado",money(rec-exp-previous_income214+prev),"Mês selecionado menos mês anterior"))
             if rec:
                 st.caption(f"Taxa de economia · {100*(rec-exp)/rec:.1f}%")
             st.bar_chart(
@@ -2516,7 +3094,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 stack=False,
             )
             data = [x for x in t if ym(x["date"]) == m]
-            pdf, xls = reports(m, data, prev, stats)
+            pdf, xls = reports(m, data, prev, stats,changes214,totals(ym(shift(start,-1)))[0])
             l, r = st.columns(2)
             l.download_button("Relatório PDF", pdf, "Resumo_" + m + ".pdf")
             r.download_button("Excel", xls, "Extrato_" + m + ".xlsx")
