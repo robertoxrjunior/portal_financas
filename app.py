@@ -412,8 +412,67 @@ def summarize(state, today, m):
 ARCHIVE = ["Referencia", "Parte", "Total", "SHA256", "Diario_NR_v2"]
 
 
+class SetupIssue(ValueError):
+    pass
+
+
+def blank214(rows):
+    return isinstance(rows,list) and all(isinstance(row,list) and all(v is None or v=="" for v in row) for row in rows)
+
+
+def protected_values(ws):
+    # Fórmulas que exibem uma string vazia também ocupam a aba.
+    rows=ws.get_all_values(value_render_option="FORMULA")
+    return [] if blank214(rows) else rows
+
+
+def open_initial(book, saved):
+    model_state,events=replay(saved)
+    if not events or "home" not in model_state or "cash" not in model_state:
+        raise SetupIssue("O arquivo precisa ser um diário N|R completo, com saldo inicial. Não use a cópia das quatro abas como diário.")
+    model(model_state,now().date())
+    with lock():
+        try:
+            target=book.worksheet(LOG)
+        except gspread.WorksheetNotFound:
+            try:
+                target=book.add_worksheet(title=LOG,rows=max(1000,len(saved)),cols=5)
+            except Exception as original:
+                try:target=book.worksheet(LOG)
+                except Exception:raise original
+        prior=protected_values(target)
+        if prior==saved:return target,saved
+        if prior and prior!=[HEADER]:
+            raise SetupIssue("NR_Diario_v2 já contém dados ou fórmulas. Nada foi substituído. Clique em Reconsultar diário para verificar se a configuração já terminou.")
+        if target.row_count<len(saved) or target.col_count<5:
+            raise SetupIssue("A aba NR_Diario_v2 não tem espaço suficiente. Amplie para pelo menos cinco colunas e "+str(len(saved))+" linhas sem excluir dados.")
+        try:
+            target.update(range_name="A1",values=saved,value_input_option="RAW")
+        except Exception as write_error:
+            try:confirmed=protected_values(target)
+            except Exception:raise write_error
+            if confirmed!=saved:raise write_error
+        else:confirmed=protected_values(target)
+        if confirmed!=saved:
+            raise SetupIssue("A gravação não pôde ser conferida. Reconsulte o diário antes de repetir. Não apague abas.")
+        replay(confirmed)
+        return target,confirmed
+
+
+def setup_message(err,phase):
+    if isinstance(err,SetupIssue):return str(err)
+    status=getattr(getattr(err,"response",None),"status_code",None)
+    if isinstance(err,PermissionError) or status==403:
+        return "O Google recusou a edição. Confira se o e-mail client_email da conta de serviço é Editor e se a aba NR_Diario_v2 está protegida."
+    if status==429:return "Limite temporário do Google Sheets. Aguarde um minuto e reconsulte o diário."
+    if status==401:return "O Google recusou a autenticação. Confira a conta de serviço."
+    if status==400:return "O Google recusou a alteração. Confira o espaço na planilha e as dimensões da aba NR_Diario_v2."
+    if phase=="restauração":return "O arquivo não passou na conferência. Selecione o JSON exportado pelo diário N|R."
+    return f"Falha na etapa de {phase} ({type(err).__name__}). Reconsulte o diário antes de repetir. Não apague abas."
+
+
 def archived(data):
-    if not data:
+    if blank214(data):
         return {}
     if data[0] != ARCHIVE:
         raise ValueError("Aba ocupada")
@@ -451,7 +510,7 @@ def internal_backup(book, rows, tag):
             w = book.worksheet(name)
         except gspread.WorksheetNotFound:
             w = book.add_worksheet(title=name, rows=100, cols=5)
-        raw = w.get_all_values()
+        raw = protected_values(w)
         copies = archived(raw)
         if tag not in copies:
             body = pack(rows)
@@ -477,7 +536,7 @@ def backup(book, rows, tag):
             w = book.worksheet(name)
         except gspread.WorksheetNotFound:
             w = book.add_worksheet(title=name, rows=max(20, len(rows) + 10), cols=5)
-        saved = w.get_all_values()
+        saved = protected_values(w)
         if not saved:
             w.update(range_name="A1", values=rows, value_input_option="RAW")
             saved = w.get_all_values()
@@ -1007,6 +1066,155 @@ def stress214(cash,base,scenarios,today,end,reserve,spot,planned):
     return lows
 
 
+# N|R 2.15 · leitura local, sem serviço externo de OCR
+def ocr215(image):
+    from PIL import ImageOps
+    import pytesseract
+    if image.width*image.height>24000000:raise ValueError("Resolução muito alta. Recorte apenas os gastos.")
+    image=ImageOps.exif_transpose(image).convert("L")
+    image.thumbnail((2150,3250))
+    if image.width<1000:image=image.resize((image.width*2,image.height*2))
+    if image.resize((1,1)).getpixel((0,0))<112:image=ImageOps.invert(image)
+    return pytesseract.image_to_string(ImageOps.autocontrast(image),lang="por" if "por" in pytesseract.get_languages() else "eng",config="--psm 6",timeout=30)
+
+@st.cache_resource
+def pdfmutex215():
+    return threading.Lock()
+
+def read215(upload,force=False):
+    raw=upload.getvalue()
+    if len(raw)>12000000:raise ValueError("Limite de 12 MB por arquivo.")
+    if not upload.name.lower().endswith(".pdf"):
+        with Image.open(io.BytesIO(raw)) as pic:return ocr215(pic)
+    import pypdfium2 as pdf
+    pages=[]
+    with pdfmutex215():
+        doc=pdf.PdfDocument(raw)
+        try:
+            if not 1<=len(doc)<=12:raise ValueError("Separe o documento em arquivos com até 12 páginas.")
+            for i in range(len(doc)):
+                page=doc[i]
+                try:
+                    txt=""
+                    if not force:
+                        tp=page.get_textpage()
+                        try:txt=tp.get_text_bounded()
+                        finally:tp.close()
+                    if not re.search(r"\d[,.]\d\d\b",txt):
+                        largest=max(page.get_size())
+                        if not 0<largest<=15000:raise ValueError("Dimensões de página inválidas.")
+                        bm=page.render(scale=min(3,2550/largest))
+                        try:txt=ocr215(bm.to_pil().copy())
+                        finally:bm.close()
+                    pages.append(txt)
+                finally:page.close()
+        finally:doc.close()
+    return "\n\n".join(pages)
+
+def merchant215(n):
+    return normshop(re.sub(r"\s*\(\d+/\d+\)$","",n))
+
+def category215(n,t):
+    key=merchant215(n)
+    for x in reversed(t):
+        if merchant215(x["name"])==key and x.get("cat") not in (None,"","Outros"):return x["cat"]
+    for group,patterns in [("Mercado","supermercado mercado atacadao carrefour hortifruti assai"),("Transporte","uber 99taxi posto gasolina estacionamento metro"),("Saúde","farmacia drogaria drogasil laboratorio"),("Alimentação","ifood restaurante padaria lanchonete cafe pizzaria"),("Lazer","netflix spotify cinema"),("Casa","energia aluguel internet condominio")]:
+        if set(key.split()) & set(patterns.split()):return group
+    return "Outros"
+
+def special215(name):
+    k=normshop(name)
+    if re.search(r"\b(fatura|pagamento cartao|pgto cartao|pag cartao|pagamento recebido|pagamento efetuado)\b",k):return "Pagamento de fatura"
+    if re.search(r"\b(transferencia|ted|doc|pix entre contas|mesma titularidade)\b",k):return "Transferência"
+    if re.search(r"\b(pendente|processando|cancelada|cancelado|estorno|credito recebido|reembolso|devolucao|contestada)\b",k):return "Crédito, estorno ou pendência"
+    return ""
+
+def cardlines215(text,ref):
+    # Valor final por linha. Datas explícitas prevalecem sobre a data de referência.
+    months="jan fev mar abr mai jun jul ago set out nov dez".split()
+    current=ref;pending="";data=[];skipped=[]
+    for original in text.splitlines():
+        line=" ".join(original.strip().split()).strip("• ")
+        if not line:continue
+        line=line.replace("−","-").replace("–","-")
+        line=re.sub(r"^ontem\b",(ref-timedelta(days=1)).strftime("%d/%m/%Y"),line,flags=re.I)
+        line=re.sub(r"^hoje\b",ref.strftime("%d/%m/%Y"),line,flags=re.I)
+        month=re.match(r"^(\d{1,2})\s+(?:de\s+)?([a-zç]{3})[a-zç]*\.?(?:\s+(?:de\s+)?(\d{4}))?\b",line,re.I)
+        if month and month[2].lower() in months:
+            line=month[1]+"/"+str(months.index(month[2].lower())+1)+("/"+month[3] if month[3] else "")+line[month.end():]
+        m=re.match(r"^(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}|\d{2}))?(?=\s|$)",line)
+        if m:
+            try:
+                year=int(m[3]) if m[3] else ref.year-int(int(m[2])>ref.month)
+                current=date(year+2000 if year<100 else year,int(m[2]),int(m[1]))
+            except ValueError:
+                skipped.append("Data inválida");current=None;pending="";continue
+            line=line[m.end():].strip()
+            pending=""
+            if not line:continue
+        line=re.sub(r"^\d\d?:\d\d(?:\s*[-|·])?\s*","",line)
+        amount=re.search(r"(?<!\d)([+-]?)\s*(?:R\$\s*)?([+-]?)\s*((?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2})\s*([CD+-]?)$",line,re.I)
+        if not amount:
+            if re.search(r"\d[,.]\d\d\b",line):skipped.append("Layout incompleto")
+            pending=line[:100] if not re.search(r"\d[,.]\d\d\b",line) else ""
+            continue
+        n=line[:amount.start()].strip(" |·:") or pending
+        pending=""
+        k=normshop(n)
+        if not current or not k or not re.search("[a-z]",k) or special215(n) or any(x in k.split() for x in ["total","subtotal","saldo","limite","vencimento","fatura","resumo","pagamento","anterior","disponivel","dolar","usd"]) or re.search(r"\d[,.]\d\d\b|US\$|\b\d{11,}\b",n,re.I):
+            skipped.append("Cabeçalho, movimento especial ou linha ambígua");continue
+        if amount[1] or amount[2] or amount[4].upper() in ("C","-","+") or n.endswith(("-","+","(")):
+            skipped.append("Valor com sinal ou crédito");continue
+        v=cents(amount[3])
+        if not 0<v<=99999999:skipped.append("Valor inválido");continue
+        note=""
+        if re.search(r"\b(?:parc\w*|\d{1,2}\s*(?:/|de|x)\s*\d{0,2})\b",n,re.I):note="Parcela · confira o valor exibido"
+        data.append(dict(Data=current.strftime("%d/%m/%Y"),Descrição=n[:100],Valor=money(v)[3:].strip(),Revisar=note))
+        if len(data)>300:raise ValueError("Use até 300 compras por lote.")
+    return data,skipped
+
+def duplicate215(t,card,when,cycle,name,v):
+    for x in t:
+        if x.get("card")!=card or x["v"]!=v:continue
+        if x.get("purchase")==str(when) or (x["date"]==str(cycle) and merchant215(x["name"])==merchant215(name)):return True
+    return False
+
+def reconcile215(t,gap,today):
+    groups=defaultdict(list);result=[]
+    for x in t:
+        if x.get("card") or x.get("noncash") or x.get("old") or not 0<=(today-day(x["date"])).days<=60:continue
+        k=(x["date"],merchant215(x["name"]),x["v"],x["typ"])
+        groups[k].append(x)
+        if abs(gap)==x["v"]:result.append("Mesmo valor · "+x["name"]+" · "+br(x["date"]))
+    return ["Possível duplicidade · "+v[0]["name"]+" · "+br(k[0]) for k,v in groups.items() if len(v)>1]+result[:8]
+
+def annual215(x,today):
+    d=day(x["deadline"])
+    count=max(1,(d.year-today.year)*12+d.month-today.month+1)
+    return (max(0,x["v"]-x["funded"])+count-1)//count
+
+def previous215(events,idx):
+    ids={x["id"] for x in events[idx]["data"]}
+    return {x["id"]:x for e in events[:idx] if e["ok"] for x in e["data"] if x["id"] in ids}
+
+def undo215(events,state,idx):
+    e=events[idx]
+    before=previous215(events,idx)
+    restore=[]
+    if not e["ok"] or not e["data"] or len(e["data"])>150:return []
+    touched={x["id"] for a in events[idx+1:] if a["ok"] for x in a["data"]}
+    for x in e["data"]:
+        k=x["id"]
+        if k in touched or k not in state or x["kind"] not in ("tx","grocery","annual","lot","check215"):return []
+        if x["kind"]=="tx" and (x.get("pay") or x.get("bill") or x.get("goal") or x.get("old") or any(z.get("txid")==k for z in state.values())):return []
+        old=before.get(k)
+        if old:restore.append(old)
+        elif x["kind"]=="tx":restore.append(dict(x,deleted=True))
+        elif x["kind"]=="lot":restore.append(dict(x,q=0))
+        else:restore.append(dict(x,removed=True))
+    return restore
+
+
 def run():
     st.set_page_config(
         page_title="N|R · Finanças",
@@ -1378,7 +1586,9 @@ def run():
         except Exception:
             contingency214("Leitura indisponível. Recarregue após reconectar.")
             st.stop()
-        if ws is None or len(s.raw) <= 1:
+        if ws is None or len(s.raw) <= 1 or blank214(s.raw):
+            if st.button("Reconsultar diário",icon=":material/refresh:"):
+                s.pop("sheet",None);s.pop("raw",None);st.rerun()
             st.subheader("Vamos conferir as finanças da casa")
             st.write(
                 "Faça esta configuração uma única vez. Pare de lançar na versão antiga. As quatro abas originais serão preservadas."
@@ -1446,6 +1656,7 @@ def run():
                 type="primary",
                 disabled=not ready or (not file and cash is None),
             ):
+                phase="restauração" if file else "preparação dos registros"
                 try:
                     if file:
                         saved = json.loads(file.getvalue())
@@ -1463,24 +1674,20 @@ def run():
                                 bootstrap(data, today, cents(cash), cents(reserve)),
                             )
                         )
-                    with lock():
-                        if ws is None:
-                            ws = book.add_worksheet(
-                                title=LOG, rows=max(1000, len(saved)), cols=5
-                            )
-                        if ws.get_all_values() not in ([], [HEADER]):
-                            raise ValueError()
-                        ws.update(
-                            range_name="A1", values=saved, value_input_option="RAW"
-                        )
-                        if ws.get_all_values() != saved:
-                            raise ValueError()
-                except Exception:
-                    st.error(
-                        "Confira a origem, o saldo e o diário antes de tentar novamente."
-                    )
+                    if not isinstance(saved,list) or not saved or any(not isinstance(r,list) or len(r)!=5 or not all(isinstance(cell,str) for cell in r) for r in saved):
+                        raise ValueError()
+                    if file:
+                        trial,_=replay(saved)
+                        model(trial,today)
+                    phase="criação e conferência de NR_Diario_v2"
+                    new_ws,verified=open_initial(book,saved)
+                except Exception as error:
+                    st.error(setup_message(error,phase))
                     st.stop()
-                s.pop("raw", None)
+                s.sheet=new_ws
+                s.raw=verified
+                s.sync=time.time()
+                s.msg="Diário conferido. As abas de origem foram preservadas."
                 st.rerun()
             st.stop()
     try:
@@ -1496,7 +1703,7 @@ def run():
                 record["owner"]="Ambos"
                 record["payer"]="Ambos"
     except Exception:
-        st.error("Falha na leitura ou na integridade do diário. Gravação suspensa.")
+        st.error("Não foi possível validar NR_Diario_v2. Gravação suspensa. Preserve a aba e confira a última cópia do diário.")
         if st.button("Ler novamente"):
             s.pop("raw", None)
             st.rerun()
@@ -1655,6 +1862,42 @@ def run():
     cards = get("card")
     banks = get("bank")
 
+    annuals=[x for x in get("annual") if not x.get("removed")]
+    checks215=[x for x in get("check215") if not x.get("removed")]
+    params=home.get("score215",[80,3,40])
+    revenue=sum(x["v"] for x in t if x["typ"]=="Receita" and ym(x["date"])==cur)
+    limits=sum(x["v"] for x in cards)
+    used215=sum(inv.values())
+    goals215=get("goal")
+    full215=sum(g["v"] for g in goals215)
+    held215=sum(g["initial"]+sum(x["v"]*(1 if x["typ"]=="Aporte" else -1) for x in t if x.get("goal")==g["id"] and day(x["date"])<=today) for g in goals215)
+    expense215=spent+fixed214
+    prior215=sum(x["v"] for x in t if x["typ"]=="Despesa" and ym(x["date"])==ym(shift(today,-1)))
+    factors215=[
+        ("Renda",min(1,params[0]*revenue/100/max(1,expense215)) if revenue else None,f"Gastos e contas do mês / renda · alvo até {params[0]}%"),
+        ("Reserva",min(1,home.get("em215",0)/(prior215*params[1])) if prior215 else None,f"Alvo de {params[1]} meses da despesa anterior"),
+        ("Cartões",min(1,params[2]*limits/100/max(1,used215)) if limits else None,f"Total em aberto / limites · alvo até {params[2]}%"),
+        ("Orçamento",min(1,budget/max(1,expense215)) if budget else None,"Limites da casa / gastos e contas do mês"),
+        ("Metas",min(1,max(0,held215/full215)) if full215 else None,"Total acumulado / objetivos"),
+        ("Recorrências",min(1,.5*revenue/max(1,sum(x["v"] for x,d,paid in bills(cur)))) if revenue else None,"Contas recorrentes / renda do mês · alvo até 50%")]
+    scores=[r for _,r,_ in factors215 if r is not None]
+    score215=round(100*statistics.mean(scores)) if scores else None
+    notifications=[]
+    for d,n,v in future213:
+        if d<=today+timedelta(days=4):notifications.append(("Hoje" if d==today else "Próximo",n,br(d)+" · "+money(v)))
+    shop215=sum(x["v"] for x in t if x["typ"]=="Despesa" and ym(x.get("purchase") or x["date"])==cur and x["cat"]==home.get("shopcat","Mercado"))
+    if home.get("shopcap") and (shop215+planned214)>=.85*home["shopcap"]:notifications.append(("Atenção","Limite de mercado","Incluindo a lista · "+money(shop215+planned214)))
+    for x in get("lot"):
+        if x["q"] and x.get("expiry") and day(x["expiry"])<=today+timedelta(days=7):notifications.append(("Atenção",x["name"],"Validade · "+br(x["expiry"])))
+    for g in goals215:
+        gheld=g["initial"]+sum(x["v"]*(1 if x["typ"]=="Aporte" else -1) for x in t if x.get("goal")==g["id"] and day(x["date"])<=today)
+        if g["v"] and gheld/g["v"]>=.6:notifications.append(("Meta",g["name"],f"{gheld/g['v']:.0%} atingidos"))
+    if not demo and s.get("backup")!=str(today):notifications.append(("Atenção","Backup diário","Sem confirmação"))
+    if safe214<0:notifications.insert(0,("Prioridade","Saldo livre negativo",money(safe214)))
+    for z in annuals:
+        if z["funded"]<z["v"] and day(z["deadline"])<=today+timedelta(days=30):notifications.append(("Atenção",z["name"],"Plano até "+br(z["deadline"])))
+    notifications.sort(key=lambda x:["Prioridade","Hoje","Atenção","Próximo","Meta"].index(x[0]))
+
     def opts(arr):
         return {
             x["id"]: x["name"] + " · " + x["owner"] + " · " + x["id"][:4] for x in arr
@@ -1690,8 +1933,82 @@ def run():
         s.page = p
         st.rerun()
 
+    def card_import215():
+        available=[x for x in cards if x.get("cut") and x.get("due")]
+        if not available:
+            st.info("Configure fechamento e vencimento em Mais → Cartões antes de importar.")
+            return
+        cid=choose("Cartão da compra",available,"cardpick215")
+        card=state[cid]
+        ref=st.date_input("Dia dos gastos sem data",today,max_value=today,key="ref215")
+        st.caption("Use uma captura só das compras ou PDF sem senha. O texto é processado no servidor do portal. Recorte dados pessoais. Não envie senha, CVV nem o número completo do cartão.")
+        files=st.file_uploader("Print ou fatura · JPG, PNG ou PDF",type=["png","jpg","jpeg","pdf"],accept_multiple_files=True,key="docs215"+str(serial))
+        force=st.checkbox("Forçar leitura por imagem no PDF",key="force215")
+        key="ctext215"+str(serial)+cid+digest("|".join(hashlib.sha256(f.getvalue()).hexdigest() if f.size<=12000000 else f.name for f in files))[:12]
+        if st.button("Reconhecer gastos",disabled=not files):
+            if len(files)>5 or sum(f.size for f in files)>20000000:st.warning("Envie no máximo cinco arquivos e 20 MB por lote.")
+            else:
+                try:
+                    with st.spinner("Identificando as compras…"):
+                        pieces=[read215(file,force) for file in files]
+                    s[key]=("\n"+ref.strftime("%d/%m/%Y")+"\n").join(pieces)
+                    if not s[key].strip():st.warning("Sem texto legível. Tente outra foto ou cole as linhas abaixo.")
+                except Exception:st.warning("Não consegui ler o lote. Confira a nitidez, o Tesseract, o limite de 12 páginas e 12 MB por arquivo e se o PDF está desbloqueado. Você pode colar o texto.")
+        txt=st.text_area("Texto reconhecido ou colado",height=145,placeholder="29/12/2026 Mercado Central 89,90\nCafé da Praça 12,50",key=key,max_chars=120000)
+        if not txt.strip():return
+        try:entries,skipped=cardlines215(txt,ref)
+        except ValueError as err:st.warning(str(err));return
+        st.caption("Confira o texto original. Use uma compra por linha com preço positivo no final. Datas sem ano usam a ocorrência mais recente até o mês de referência. Uma data no cabeçalho vale para as linhas seguintes.")
+        if skipped:st.warning(f"{len(skipped)} linha(s) suspeita(s) ou não importável(is). Confira as ausências no texto, inclusive sinais negativos, pagamentos e estornos. Nenhum crédito é lançado aqui.")
+        if not entries:st.info("Nenhuma compra identificada. Exemplo · 29/12/2026 Padaria 12,30");return
+        identified=set()
+        for row in entries:
+            d=datetime.strptime(row["Data"],"%d/%m/%Y").date();n=row["Descrição"];v=cents(row["Valor"])
+            signature=(d,v)
+            if d>today:row["Revisar"]="Data futura"
+            elif duplicate215(t,cid,d,due(d,card),n,v) or signature in identified:row["Revisar"]="Possível duplicidade"
+            elif d<=day(home["start"]):row["Revisar"]="Conferir fatura inicial"
+            identified.add(signature)
+            row.update(Incluir=not row["Revisar"],Categoria=category215(n,t),Vencimento=br(due(d,card)))
+        st.caption("Parcelas ficam desmarcadas. Inclua somente o valor da parcela exibida e informe o vencimento desta fatura. Para dividir o preço integral em várias parcelas use Lançar. Confira também compras que já compõem o saldo inicial do cartão.")
+        editkey=digest(repr((txt,cid,ref,head)))[:16]
+        edited=st.data_editor(pd.DataFrame(entries)[["Incluir","Data","Descrição","Valor","Categoria","Vencimento","Revisar"]],key="cgrid"+editkey,hide_index=True,width="stretch",disabled=["Revisar"])
+        changes=[];found=set();risky=False
+        for r in edited.to_dict("records"):
+            if not r["Incluir"]:continue
+            try:
+                d=datetime.strptime(r["Data"],"%d/%m/%Y").date()
+                cycle=datetime.strptime(r["Vencimento"],"%d/%m/%Y").date()
+                n=r["Descrição"].strip();v=cents(r["Valor"]);category=r["Categoria"].strip()
+                if not category or not n or not re.fullmatch(r"(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2}",r["Valor"].strip()) or not 0<v<=99999999 or d>today or cycle<d or special215(n) or re.search(r"(?:\d[ -]?){13,19}",n):raise ValueError()
+            except Exception:st.error("Revise datas, valor, estabelecimento e categoria. Edite o vencimento se corrigiu a data. Retire pagamentos ou créditos.");return
+            if r["Revisar"] or (d,v) in found or duplicate215(t,cid,d,cycle,n,v) or cycle!=due(d,card):risky=True
+            found.add((d,v))
+            changes.append(tx(n,v,cycle,cat=category,card=cid,bank="",method=card["name"],purchase=str(d),origin="cartao215"))
+        if not changes:st.info("Selecione as compras que deseja conferir.");return
+        totals=Counter()
+        for x in changes:totals[x["date"]]+=x["v"]
+        st.markdown(f"**{len(changes)} compra(s) · {money(sum(totals.values()))}**")
+        for d,v in sorted(totals.items()):st.caption("Fatura de "+br(d)+" · "+money(inv.get((cid,d),0))+" → "+money(inv.get((cid,d),0)+v))
+        if risky:st.warning("Há parcelas, coincidências ou datas para revisar na seleção. Confira antes de confirmar.")
+        approval=digest(repr((head,[(x["name"],x["v"],x["cat"],x["date"],x["purchase"],cid) for x in changes])))
+        checked=st.checkbox("Conferi as compras, parcelas, valores e vencimentos selecionados",key="confirm215"+approval)
+        if st.button("Lançar no cartão",type="primary",disabled=not checked,key="add215"+approval):
+            save("Importação de cartão",changes)
+
+
     s.setdefault("page", "Início")
     page = s.page
+    st.html("""<style>
+    @media(max-width:680px){
+      .st-key-nrhead [data-testid=stHorizontalBlock],.st-key-nrhead [data-testid=stFlexContainer]{gap:4px!important}
+      .st-key-nrhead .brandnr{font-size:13px!important;gap:5px!important}
+      .st-key-nrhead .nrmark{font-size:14px!important;padding:8px!important}
+      .st-key-nrhead button{padding:4px!important;min-height:41px!important}
+      .st-key-nrhead .nrsmall{font-size:9px!important}
+    }
+    @media(max-width:380px){.st-key-nrhead .nrmark{display:none}}
+    </style>""")
     with st.container(horizontal=True, vertical_alignment="center", key="nrhead"):
         st.html(
             f'<div class="brandnr">{logo}<div>Finanças da casa<div class="nrsmall">{esc(user)} · {today:%d/%m/%Y}</div></div></div>'
@@ -1699,6 +2016,8 @@ def run():
         if st.button("Mostrar" if s.get("blind") else "Ocultar"):
             s.blind = not s.get("blind")
             st.rerun()
+        if not s.get("blind") and st.button(str(len(notifications)),icon=":material/notifications:",key="bell215",help="Notificações"):
+            s["tools213"]="Notificações";move("Mais")
         with st.popover("Ajustes"):
             choice = st.selectbox(
                 "Aparência",
@@ -1837,6 +2156,20 @@ def run():
         svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 90" preserveAspectRatio="none"><defs><linearGradient id="a" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#10ad8d" stop-opacity=".25"/><stop offset="100%" stop-color="#10ad8d" stop-opacity=".01"/></linearGradient></defs><polygon points="0,90 {pts} 450,90" fill="url(#a)"/><polyline points="{pts}" fill="none" stroke="#109782" stroke-width="2.7"/><circle cx="{max(5,min(445,x0))}" cy="{y0}" r="5" fill="#df9423" stroke="white" stroke-width="2"/></svg>'
         chart=base64.b64encode(svg.encode()).decode()
         st.html(f"""<div class="sum214"><article class="hero214"><div class="row214"><small>Saldo da casa</small><small>Conta conjunta</small></div><div class="big214">{money(cash)}</div><div class="row214"><div><small>Saldo livre estimado</small><b>{money(safe214)}</b></div><div><small>Limite diário sugerido</small><b>{money(daily)}</b></div></div></article><article><div class="row214"><b>Fluxo de caixa</b><small>Mín. {(today+timedelta(days=i)):%d/%m} · {money(mn)}</small></div><img src="data:image/svg+xml;base64,{chart}" alt="Caixa nos próximos 90 dias"><div class="row214">{"".join(f"<div><small>{j} dias</small><b>{money(series[j])}</b></div>" for j in (30,60,90))}</div></article></div>""")
+        last215=checks215[-1] if checks215 else None
+        badge215="Conferir saldo"
+        if last215 and last215["recorded"]==cash and last215["at"][:10]==str(today):
+            badge215="✓ Saldo conferido" if not last215["gap"] else "Divergência"
+        distribution=[("Pagamentos",pending,"#386490"),("Reserva",home["reserve"],"#928dc4"),("Lista de compras",planned214,"#d89932"),("Livre" if safe214>=0 else "Faltam",abs(safe214),"#109379" if safe214>=0 else "#b04444")]
+        track="".join(f'<div style="flex:{v};background:{c}"></div>' for n,v,c in distribution if v and n!="Faltam")
+        legend="".join(f'<div><small><i style="background:{c}"></i>{n}</small><b>{money(v)}</b></div>' for n,v,c in distribution)
+        st.html("""<style>.dest215{padding:18px 22px;background:var(--paper);border:1px solid var(--edge);border-radius:18px}.track215{display:flex;height:10px;gap:3px;border-radius:8px;overflow:hidden;margin:16px 0}.key215{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.key215 small{display:block;color:var(--soft);margin-bottom:4px;font-size:13px}.key215 i{display:inline-block;width:9px;height:9px;border-radius:4px;margin-right:7px}.ok215{background:#e1f6ee;color:#076951;border-radius:14px;padding:5px 11px;font-weight:600;font-size:12px}@media(max-width:680px){.key215{grid-template-columns:1fr 1fr}.dest215{padding:15px}.ok215{font-size:11px}.key215 b{font-size:15px}.st-key-nrhead [data-testid=stHorizontalBlock]{gap:5px!important}}</style>""")
+        st.html(f'<div class="dest215"><div class="row214"><b>Destino do saldo</b><span class="ok215">{badge215}</span></div><div class="track215">{track}</div><div class="key215">{legend}</div></div>')
+        open215=[x for x in get("grocery") if not x.get("removed")]
+        if open215:
+            picked215=[x for x in open215 if x["cart"]]
+            if st.button(f"Compras da casa · {len(picked215)} de {len(open215)} no carrinho · {money(sum(x['v'] for x in picked215))}  →",width="stretch"):
+                s["shopmode"]="Lista";move("Compras")
         risk=mn<0 or safe214<0 or unknown214 or alerts213
         if mn<0:message=f"Caixa negativo previsto em {br(today+timedelta(days=next(j for j,v in enumerate(series) if v<0)))}."
         elif safe214<0:message="Faltam "+money(-safe214)+" para cobrir os compromissos, a lista e a reserva."
@@ -1847,7 +2180,7 @@ def run():
             st.markdown(esc(message))
         if unknown214 and (mn<0 or safe214<0):st.caption(f"Estimativa parcial · {unknown214} produto(s) sem preço.")
         with st.container(horizontal=True):
-            for label,route in [("Agenda","Agenda da casa"),("Posso comprar?","Simulador"),("Assistente","Inteligência")]:
+            for label,route in [("Conferir saldo","Conferir saldo"),("Importar cartão","Importar cartão"),("Agenda","Agenda da casa"),("Posso comprar?","Simulador"),("Assistente","Inteligência")]:
                 if st.button(label,key="go214"+route):
                     s["tools213"]=route;move("Mais")
         left214,right214=st.columns(2)
@@ -1952,6 +2285,14 @@ def run():
                         if st.form_submit_button("Atualizar estoque"):remember("Conferir estoque",[dict(lot,q=count,expiry=str(valid or ""))])
                     if normshop(lot["name"]) not in byname and st.button("Repor na lista",key="rep"+lot["id"]):remember("Reposição",[product(lot["name"])])
         elif mode=="Lista":
+            marketmode=st.toggle("Modo mercado",key="market215")
+            if marketmode:
+                st.html("""<style>.st-key-marketbar215{position:fixed!important;z-index:980;left:50%;transform:translateX(-50%);bottom:calc(83px + env(safe-area-inset-bottom));width:min(695px,94vw)!important;border-radius:15px;background:#0a514b!important;color:white!important;box-shadow:0 3px 14px #153e4930;padding:11px 15px!important}.stMainBlockContainer{padding-bottom:14rem!important}</style>""")
+                with st.container(key="marketbar215"):
+                    st.html(f'<div class="row214" style="color:white;font-size:14px;display:flex;justify-content:space-between;gap:10px"><b>{money(total)}</b><span>Faltam {len(waiting)} · {money(projected_shop-total)}{" + itens sem preço" if missing else ""}</span></div>')
+                if events[-1]["action"] in ("Atualizar produto","Voltar à lista","Remover produto","Adicionar produto","Produto pelo código","Cupom revisado"):
+                    restore215=undo215(events,state,len(events)-1)
+                    if restore215 and st.button("Desfazer última alteração da lista"):remember("Desfazer lista",restore215)
             with st.expander("Código de barras · câmera ou foto"):
                 source=st.radio("Origem",["Foto","Câmera"],horizontal=True)
                 pic=st.camera_input("Fotografe o código") if source=="Câmera" else st.file_uploader("Foto do código",type=["jpg","png","jpeg"])
@@ -1983,11 +2324,18 @@ def run():
                                 else:remember("Adicionar produto",[new])
                 if st.button("Atualizar"):
                     s.pop("raw",None);st.rerun()
-                focus=st.toggle("Só pendentes")
+                focus=st.toggle("Só pendentes",key="pending215") if not marketmode else True
+            if marketmode:
+                focus=not st.toggle("Mostrar itens do carrinho",key="showcart215")
             sections=sorted(set(x["aisle"] for x in goods))
+            if marketmode and sections:
+                seq=st.multiselect("Ordem dos corredores · selecione na sequência da loja",sections,key="order215",placeholder="Ordem padrão")
+                sections=seq+[k for k in sections if k not in seq]
+                if not waiting and focus:st.success("Todos os produtos estão no carrinho. Abra Finalizar para conferir.")
             if len(goods)>8:
                 select=st.selectbox("Corredor",["Todos"]+sections)
                 if select!="Todos":sections=[select]
+            if marketmode and cap and used+total>=cap:st.warning("O carrinho atingiu o limite mensal de mercado.")
             if not goods:st.info("Adicione um produto ou abra Importar para trazer a lista da Alexa.")
             st.html("""<style>
             .st-key-goods214 [data-testid=stVerticalBlock]{gap:7px!important}
@@ -2024,6 +2372,12 @@ def run():
                             b.html(f"""<div class="product214"><div><strong>{esc(x["name"])}</strong><small>{desc}</small></div><b style="color:{'var(--accent)' if x['cart'] else 'var(--ink)'}">{money(price) if price else '—'}</b></div>""")
                             if c.button("•••",key="edit"+k,width="stretch",help="Editar produto"):s.shopedit=k
                         if s.get("shopedit")==k:
+                            if marketmode:
+                                with st.form("quick"+k+str(serial)):
+                                    qprice=cashinput("Preço por unidade · "+x["name"],round(price/x["q"]))
+                                    if st.form_submit_button("Pegar · "+str(x["q"])+" un.",type="primary"):
+                                        if qprice and qprice*x["q"]<=99999999:remember("Atualizar produto",[dict(x,v=qprice*x["q"],cart=True)])
+                                        else:st.warning("Confira o preço da embalagem.")
                             with st.form("editprod"+k+str(serial)):
                                 name=st.text_input("Nome do produto",x["name"],max_chars=100)
                                 qty=st.number_input("Unidades",1,999,x["q"])
@@ -2228,6 +2582,8 @@ def run():
         )
     elif page == "Lançar":
         st.subheader("Novo lançamento")
+        if st.button("Importar gastos do cartão · print ou PDF",key="credit215"):
+            s["tools213"]="Importar cartão";move("Mais")
         with st.expander("Frase, voz ou comprovante"):
             voice = st.components.v2.component(
                 "nrvoice",
@@ -2387,16 +2743,17 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 seen = {(x["date"], sign(x)) for x in t}
                 table = []
                 for d, n, v in imported:
+                    reason=special215(n)
                     dup = (str(d), v) in seen
                     seen.add((str(d), v))
                     table.append(
                         dict(
-                            Incluir=not dup and d > day(home["start"]),
+                            Incluir=not dup and not reason and d > day(home["start"]),
                             Data=str(d),
                             Descrição=n,
                             Valor=money(v),
-                            Categoria="Outros",
-                            Revisar=(
+                            Categoria=category215(n,t),
+                            Revisar=reason or (
                                 "Possível repetição"
                                 if dup
                                 else "Saldo inicial" if d <= day(home["start"]) else ""
@@ -2565,6 +2922,12 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
             "Cartões",
             "Orçamento",
             "Agenda da casa",
+            "Conferir saldo",
+            "Importar cartão",
+            "Notificações",
+            "Planejamento anual",
+            "Saúde financeira",
+            "Diagnóstico",
             "Patrimônio",
             "Metas",
             "Inteligência",
@@ -2574,7 +2937,86 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
         ]
         p = st.selectbox("Mais ferramentas", pages,key="tools213")
         st.subheader(p)
-        if p == "Cartões":
+        if p=="Importar cartão":
+            card_import215()
+        elif p=="Conferir saldo":
+            st.caption("Informe o saldo disponível da conta conjunta, sem incluir o limite. A conferência não altera seu saldo.")
+            valbank=st.number_input("Saldo no aplicativo do banco",value=None,step=1.,format="%.2f")
+            if valbank is not None:
+                gap=cents(valbank)-cash
+                box(line("Portal",money(cash))+line("Banco",money(cents(valbank)))+line("Banco menos portal",money(gap)))
+                suggestions=reconcile215(t,gap,today)
+                if gap:
+                    st.warning("Confira o extrato antes de registrar um movimento faltante. Correspondências de valor são pistas.")
+                    if st.button("Abrir extrato"):move("Extrato")
+                else:st.success("Os saldos coincidem.")
+                for a in suggestions:st.caption(a)
+                if st.button("Registrar conferência"):
+                    save("Conferência de saldo",[item("check215","Saldo",cents(valbank),gap=gap,at=now().isoformat(),recorded=cash)])
+            for x in list(reversed(checks215))[:6]:st.text(x["at"][:16].replace("T"," ")+" · diferença "+money(x["gap"]))
+        elif p=="Planejamento anual":
+            st.caption("Planejamento separado do caixa. Os valores já reservados são informativos. Nenhum pagamento ou desconto é feito automaticamente.")
+            for x in annuals:
+                box(line(x["name"],money(annual215(x,today))+" / mês","Até "+br(x["deadline"])+" · "+money(x["funded"])+" de "+money(x["v"]))+bar(x["funded"],x["v"]))
+            st.metric("Reserva mensal sugerida",money(sum(annual215(x,today) for x in annuals)))
+            selected=st.selectbox("Plano",[""]+[x["id"] for x in annuals],format_func=lambda k:state[k]["name"] if k else "Novo plano")
+            z=state.get(selected,{})
+            with st.form("annual"+selected+str(serial)):
+                name=st.text_input("Despesa anual",z.get("name",""))
+                total=val("Valor previsto",z.get("v",0))
+                held=val("Já reservado",z.get("funded",0))
+                deadline=st.date_input("Pagar até",day(z["deadline"]) if z else shift(today,11))
+                if st.form_submit_button("Salvar plano"):
+                    if name.strip() and total>0 and held<=total:save("Plano anual",[dict(item("annual",name,total,deadline=str(deadline),funded=held),id=selected or uid())])
+                    else:st.warning("Revise o nome e os valores.")
+            if selected and st.button("Arquivar plano"):save("Arquivar plano",[dict(z,removed=True)])
+        elif p=="Saúde financeira":
+            st.caption("Indicador doméstico de 0 a 100. Os seis critérios têm pesos iguais. Não é uma avaliação de crédito.")
+            st.metric("Pontuação estimada",str(score215)+" / 100" if score215!=None else "Sem dados")
+            for label,ratio,desc in factors215:box(line(label,"Sem base" if ratio is None else f"{ratio:.0%}",desc))
+            with st.form("targets"):
+                r1=st.slider("Comprometimento máximo da renda (%)",10,100,params[0])
+                r2=st.slider("Reserva de emergência desejada em meses",1,12,params[1])
+                r3=st.slider("Utilização máxima dos cartões (%)",5,100,params[2])
+                reserve215=val("Reserva de emergência disponível",home.get("em215",0))
+                if st.form_submit_button("Atualizar parâmetros"):save("Indicador da casa",[dict(home,score215=[r1,r2,r3],em215=reserve215)])
+            st.caption("Cada critério mede a fração do alvo atingida, limitada a 100%. Para limites máximos, usamos alvo dividido pelo uso. Critérios sem base ficam fora da média. Reserva informada aqui não movimenta dinheiro.")
+        elif p=="Diagnóstico":
+            st.caption("Posição desta sessão. Não exibe chaves ou credenciais.")
+            box(line("Diário",str(len(events))+" operações","Conferência de integridade concluída")+line("Leitura",datetime.fromtimestamp(s.sync,TZ).strftime("%H:%M:%S"),"Demonstração" if demo else "Google Sheets")+line("Gravações pendentes",str(int("pending" in s)))+line("Cópia diária","Conferida" if s.get("backup")==str(today) else "Sem confirmação")+line("Conflitos registrados",str(sum(not e["ok"] for e in events))))
+            if not demo and st.button("Consultar permissão de edição"):
+                try:
+                    response=client.http_client.request("get","https://www.googleapis.com/drive/v3/files/"+book.id,params={"fields":"capabilities(canEdit)","supportsAllDrives":"true"})
+                    allowed=response.json()["capabilities"]["canEdit"]
+                    if allowed:st.success("O Google confirmou edição do arquivo pela conta de serviço. Abas protegidas podem ter regras próprias.")
+                    else:st.warning("A conta de serviço está sem permissão para editar o arquivo.")
+                except Exception:st.warning("Sem confirmação do Drive. Confira o compartilhamento com a conta de serviço.")
+            st.caption("A existência de uma leitura não comprova permissão de edição. A verificação abaixo consulta a cópia sem criar lançamentos.")
+            if st.button("Verificar diário e backup"):
+                try:
+                    latest=ws.get_all_values()
+                    replay(latest)
+                    if latest!=rows:st.warning("Base atualizada por outro dispositivo. Sincronize.")
+                    else:st.success("Diário conferido.")
+                    if demo:st.info("Demonstração sem planilha real.")
+                    else:
+                        if external:
+                            opts215=[a for a in client.open_by_key(external).worksheets() if a.title.startswith("NR_"+today.strftime("%Y%m%d")+"_")]
+                            backup215=opts215[-1].get_all_values()
+                        else:
+                            copies215=archived(book.worksheet("Backup_Diario").get_all_values())
+                            backup215=recover(next(v for k,v in reversed(list(copies215.items())) if k.startswith("Dia_"+str(today)+"_")))
+                        replay(backup215)
+                        if not backup215 or latest[:len(backup215)]!=backup215:raise ValueError()
+                        st.success("Cópia de hoje íntegra até a operação "+str(len(replay(backup215)[1]))+".")
+                except Exception:st.warning("Não foi possível validar a leitura ou a cópia de hoje. Consulte Backup e histórico.")
+            if st.button("Testar gravação com cópia manual",disabled=demo):
+                if snapshot("Manual_"+head[:10]):st.success("Cópia conferida no destino. Isso não testa a edição de abas protegidas.")
+                else:st.error("Não foi possível confirmar a cópia. Confira as permissões.")
+        elif p=="Notificações":
+            if not notifications:st.success("Nenhum aviso ativo.")
+            for priority,n,desc in notifications:box(line(n,priority,desc))
+        elif p=="Cartões":
             for c in cards:
                 cid = c["id"]
                 cycles = sorted((k, v) for (i, k), v in inv.items() if i == cid and v)
@@ -3180,6 +3622,28 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 json.dumps(rows).encode(),
                 "NR_" + cur + ".json",
             )
+            with st.expander("Comparar e desfazer operações recentes"):
+                indices=[i for i in range(len(events)-1,0,-1) if events[i]["ok"]][:40]
+                if indices:
+                    idx=st.selectbox("Operação registrada",indices,format_func=lambda i:events[i]["when"][:16]+" · "+events[i]["user"]+" · "+events[i]["action"]+" · "+str(i))
+                    prev215=previous215(events,idx)
+                    diff215=[]
+                    for rec in events[idx]["data"]:
+                        old215=prev215.get(rec["id"],{})
+                        for field in sorted(set(rec)|set(old215)):
+                            if field in ("img","id","original","lines","kind") or old215.get(field)==rec.get(field):continue
+                            def pretty215(obj):
+                                v=obj.get(field)
+                                if field in ("v","initial","funded","reserve","shopcap") and isinstance(v,int):return money(v)
+                                return str(v)[:90] if v is not None else "—"
+                            diff215.append({"Item":rec.get("name",rec["kind"]),"Campo":{"v":"Valor","date":"Data","cat":"Categoria","q":"Quantidade","cart":"No carrinho","deleted":"Excluído"}.get(field,field),"Antes":pretty215(old215),"Depois":pretty215(rec)})
+                    if diff215:st.dataframe(diff215,hide_index=True,width="stretch")
+                    reversal=undo215(events,state,idx)
+                    if reversal:
+                        if st.checkbox("Conferi a alteração a desfazer",key="revert"+events[idx]["id"]) and st.button("Desfazer operação",key="rev"+events[idx]["id"]):
+                            save("Desfazer · "+events[idx]["action"],reversal)
+                    else:st.caption("Operação vinculada, protegida ou já alterada. Revise pelo cadastro de origem.")
+                else:st.caption("Nenhuma alteração recente.")
             with st.expander("Lixeira"):
                 for x in state.values():
                     if x.get("deleted"):
