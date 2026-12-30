@@ -1315,36 +1315,45 @@ def run():
     injetar_pwa_fullscreen(ICON216)
     import streamlit.components.v1 as components
     if "user" not in s:
+        curves="".join(f'<path d="M-5 {72+i*5} C125 {25+i*8} 175 {215-i*6} 405 {6+i*8}" stroke="#13ef97" stroke-opacity="{0.42 if i%3==0 else 0.19}" stroke-width="1" fill="none"/>' for i in range(14))
+        wave=base64.b64encode(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 160" preserveAspectRatio="none">{curves}</svg>'.encode()).decode()
         st.html("""<style>
-        .stApp{--paper:#09132d;--ink:#f6f9ff;--edge:#475577;--soft:#bdcbe0;background:radial-gradient(ellipse at 10% 110%,#073437,transparent 48%),#060e28;color-scheme:dark}
-        .stMainBlockContainer{max-width:1020px;padding:clamp(2rem,14vh,10rem) 26px 40px}
+        .stApp{--paper:#060e28;--ink:#f6f9ff;--soft:#bec9e0;background:#060e28 url(data:image/svg+xml;base64,WAVES) center bottom/100% min(21vh,195px) no-repeat;color-scheme:dark}
+        .stMainBlockContainer{max-width:1000px;padding:clamp(25px,12vh,140px) 36px 100px}
         .stApp [data-testid=stForm]{background:transparent;border:0;padding:0}
-        .stApp button[kind=primary],.stApp button[kind=primary] p{background:#22edaa!important;color:#06132c!important;font-weight:700}
-        .stApp button[kind=primary]{min-height:50px}
-        .stApp [data-baseweb=select]>div,.stApp [data-baseweb=input]{border:1px solid #67769b!important;border-radius:13px;min-height:47px}
-        .stApp [data-baseweb=select] svg{fill:white}
-        .nrWelcome{font-size:32px;font-weight:680;letter-spacing:-1px;line-height:1.2}
-        .nrCaption{color:#c1cee3;margin:7px 0 14px}
-        .nrArt{text-align:center;padding-top:32px;font-size:30px;font-weight:650;letter-spacing:-1px}
-        .nrArt img{display:block;width:225px;margin:auto}
-        .nrArt svg{width:100%;max-width:400px}
-        @media(max-width:700px){
-        .stMainBlockContainer{max-width:450px;padding:12px 25px 32px}
+        .st-key-loginGrid :is([data-testid=stSelectbox] [role=group],[data-testid=stTextInputRootElement]){border:1px solid #94a1ba!important;border-radius:13px!important;min-height:51px;box-shadow:none!important;background:#060e28!important}
+        .stApp .st-key-loginGrid :is([data-testid=stSelectbox],[data-testid=stTextInputRootElement]) *{background:transparent!important;color:white!important;-webkit-text-fill-color:white!important}
+        .st-key-loginGrid [data-testid=stSelectbox] [role=group]:before{content:"";width:24px;height:24px;flex:none;align-self:center;margin-left:14px;background:center/22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23fff' stroke-width='1.5'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21v-2a8 6 0 0 1 16 0v2Z'/%3E%3C/svg%3E")}
+        .st-key-loginGrid [data-testid=stSelectbox] svg{fill:white}
+        .st-key-loginGrid [data-testid=stTextInputRootElement] button{border:0!important}
+        .st-key-loginGrid [data-testid=stTextInputRootElement]{padding-left:17px}
+        .st-key-loginGrid :is([data-testid=stSelectbox] [role=group],[data-testid=stTextInputRootElement]):focus-within{border-color:#20edab!important}
+        .stApp .st-key-loginGrid [data-testid=stFormSubmitButton] button,.stApp .st-key-loginGrid button[kind=primaryFormSubmit]{background:#12f39d!important;color:#050f28!important;border:0!important;border-radius:13px!important;min-height:53px}
+        .stApp .st-key-loginGrid [data-testid=stFormSubmitButton] button p,.stApp .st-key-loginGrid button[kind=primaryFormSubmit] p{color:#050f28!important;font-size:18px;font-weight:750}
+        .st-key-loginGrid [data-testid=InputInstructions],.st-key-loginGrid [data-testid=stInputInstructions]{display:none!important}
+        .nrWelcome{font-size:35px;font-weight:700;letter-spacing:-1px;line-height:1.2}
+        .nrCaption{color:#d1d9ea;margin:6px 0 10px;font-size:17px}
+        .nrArt{text-align:center;padding-top:40px;font-size:23px;line-height:1.1}
+        .nrArt img{display:block;width:213px;margin:auto auto -22px}
+        @media(max-width:760px){
+        .stMainBlockContainer{max-width:460px;padding:clamp(5px,4vh,44px) 28px 58px}
         .st-key-loginGrid [data-testid=stHorizontalBlock]:has(.nrArt){flex-direction:column;gap:0}
         .st-key-loginGrid [data-testid=stColumn]:has(.nrArt),.st-key-loginGrid [data-testid=stColumn]:has(.nrWelcome){width:100%!important;flex:auto!important}
-        .nrArt{padding:0 0 22px;font-size:16px;letter-spacing:0}
-        .nrArt img{width:110px;margin:0 auto -12px}.nrArt svg{display:none}
-        }</style>""")
+        .nrArt{padding:0 0 clamp(22px,6vh,60px);font-size:15px}
+        .nrArt img{width:118px;margin:0 auto -23px}
+        .nrWelcome{font-size:34px}
+        }
+        @media(max-height:740px){.stMainBlockContainer{padding-top:5px}.nrArt{padding:0 0 17px}.stApp{background-size:100% 12vh}}
+        </style>""".replace("WAVES",wave))
         names=list(users)
         cookie=st.context.cookies.get("nr216","")
         recent=s.get("recent216",next((n for n in names if token216(n)==cookie),None))
         with st.container(key="loginGrid"):
             left,right=st.columns([1.22,1],gap="large")
             with left:
-                waves="".join(f'<path d="M0 {22+i*3} C160 0 190 {165-i*5} 400 {12+i*4}" fill="none" stroke="#22edaa" opacity=".32"/>' for i in range(10))
-                st.html(f'<div class="nrArt"><img src="{ICON216}" alt="N|R">N|R Finanças<br><svg viewBox="0 0 400 110">{waves}</svg></div>')
+                st.html(f'<div class="nrArt"><img src="{ICON216}" alt="N|R">Finanças da casa</div>')
             with right:
-                greeting="Bom dia" if now().hour<12 else "Boa tarde" if now().hour<18 else "Boa noite"
+                greeting="Olá"
                 place=st.empty()
                 u=st.selectbox("Perfil",names,index=names.index(recent) if recent in names else 0)
                 place.html(f'<div class="nrWelcome">{greeting}, {html.escape(u)}</div><div class="nrCaption">Acesse sua conta compartilhada.</div>')
