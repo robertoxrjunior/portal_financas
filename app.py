@@ -592,7 +592,9 @@ def reports(m, t, prev, stats,changes=(),previous_income=None):
         c.rect(0, 751, 600, 100, fill=1, stroke=0)
         c.setFillColorRGB(1, 1, 1)
         c.setFont("Helvetica-Bold", 19)
-        c.drawString(34, 788, "N | R     Finanças da casa   /   " + monthlabel(m))
+        from reportlab.lib.utils import ImageReader
+        c.drawImage(ImageReader(io.BytesIO(base64.b64decode(ICON216.split(",")[1]))),30,772,50,50,mask="auto")
+        c.drawString(94, 788, "Finanças da casa   /   " + monthlabel(m))
         c.setFillColorRGB(0.05, 0.19, 0.26)
         c.setFont("Helvetica", 10)
 
@@ -667,46 +669,40 @@ def bootstrap(data, today, cash, reserve):
 import streamlit.components.v1 as components
 
 
-def obter_logo_data_uri():
-    for nome_arq in ["logo_nr.png", "logo_nr.jpg", "logo_nr.jpeg"]:
-        if os.path.exists(nome_arq):
-            ext = "png" if nome_arq.endswith(".png") else "jpeg"
-            with open(nome_arq, "rb") as f:
-                b64 = base64.b64encode(f.read()).decode("utf-8")
-            return f"data:image/{ext};base64,{b64}"
+ICON216 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAieElEQVR4nO3dXYxd13Uf8H2uKHJkQ+IYkIGgcSPqJaHg2mYebBiIFdG1G7R1FFNFDTQWLNGADVQyBatwgJCBk6rxBxXEQRRIsoIqgCklToukiGXLblPHbkaW+xDlIaRSl0xfPHSjwkEFdKjW9lAfc3rW5VxpSA5n7tzPs8/+/YDhDKkhZYi+d//P2mvtvSuRnYXF/fuaTzc0H/vW1lJ8napULaaqPjD4njp+Xr/2c4BRVFVauugX6upkneqV+LLXS8vNp/g4u7pyZjmRlSrRSoNFvlngDzaf9zUvwvj5vrq+sOADtE3zPrXcfFpu3qf6n5uAsJSEg9YSAFpgfbG/pV6rDsRTfPP0fqB5el9MAF1QVStVqk9G9aDqNZ9TekoomD8BYA5ev/jmAy+ntVuaOv3BOjVP+BZ7oDAXqgXVyWYVWtqVek/9YOU7JxMzJQDMwKtP+HV1yIIPsIl+lSAtVVX9RFIhmAkBYEr6T/lra3fWVX/B14wHsBNVs11QN9WBXu8x1YHpEAAmaLDoN/v4hzTrAUxGf7ugrp4QBiZLABhTlPfX1tKdzf9BD1v0AaZrEAaqXv07tgnGIwCMYHHxwOJqWn1/s+DHon8wATBzcUZB83GiCQKPJXZMANiBeNqv16qPN/v6hzXyAbRENBDW6YSqwM4IAENoFv6Ddd0s/HV9KAHQWlXVbA9U/SCwlNiSALCFZuG/synx32dvHyAvtge2JwBswsIP0A3RNNh83CcIXE4A2MDCD9BNgsDlBIBk4QcohSDwmqIDwIXmvvSvjfIBFKaqTvaq+l+V3CxYZADoj/PV1W/r6gco3oleL/2bEscHr0oFiQN81nYv/nLzxB+XTexPAJQurmA/fNWe6xeuveZNp1ZXv7+aClFMBWC93P8F+/wAbGa9P+DDpWwLdD4AxFP/j+rzX1DuB2AYcZjQNdWeD6+snFxJHdbpALB78aZDqXnqd2wvADtSVSvNCvnhF1dOP5E6qpMBwFM/AJPQ5WpA5wKAp34AJqqpBvSq+rau9QZ0ZgpgvcP/kWbxv7/56UICgMlYiOvfd+154+Ir55//z6kjOlEBeP3imw+8VK/FU/+BBADTUlUnr656H/7ByndOpsxlXwFYWNx/+JU6/btm8d+XAGC6fmwtpX9x9TXX/93Lq89nHQKyDgC7r9sfc/33JSV/AGYntgQO5b4lkOUWQOz3/7A+/+dK/gDMU1WlpWuqhdtynBLILgDEfv/L9StfcqIfAK1QVStXV71359YX0EsZif3+l+q1P7f4A9Aadb0Ya1N/DD0j2fQA7Fm86eP1WvrdZL8fgPZZSHW/OfBsLs2BWQSAaPZr/sMeTQDQYjk1B7Y+APQX/5QOJwDIwzuv2nP9viYEfDm1WGsDQHT613sW/1PzpfP8AcjNgbaHgFZOARjzA6ATqurk66o9727jmGDrAoDFH4BOaWkIaFUAsPgD0EktDAGtCQAWfwA6rWUhoBUHAVn8Aei8Zo3rr3Ut0YopgH63f53emQCg236sLdMBcw8A63P+Rv0AKEUrRgTnGgAc8gNAoQ7s2vPGNzQh4E/TnMwtADSL/33Np3sTAJTpnfO8O2AuUwBxq9/aWvpCAoDS9arbXlw5/USasZkHgNcvvvlAXJsY1ycmAChdVa1cXfXe/YOV78y0EjDTALA+7vddiz8AbNCEgNdVe26c5RkBMzsHYMOsv8UfADZq1sYf1atfSjM0sybAtd2LjzSf/nECADazb5aTATMJANH0V9fpvgQAbGVmkwFT7wHQ9AcAOzCjpsCp9gDEvn+z+H/B4g8AQ2rWzP7aOWVT3QKw7w8AI/mxafcDTG0LYPfiTYfSWj3TjkYA6JJeL717deXMUpqCqQQA8/4AMAFTPB9gKj0A/VlGiz8AjKd/PsD5qfQDTDwA7Fm86d66TgcTADC2uq4P9bfVJ2yiWwALi/v3rdXVX3n6B4AJmsJWwEQrAM2Tv5E/AJi0Zm394drqA2mCJlYB0PUPANM1yamAiQSA6Pr/Ub36V00FYF8CAKaiqtLyNdXCT09iK2AiBwHVu99wf+3AHwCYtsWX6pfPv3L++aU0prErAP2z/tde+asEAExfVa30qvqnm62A5TSGsZsAX65f+e0EAMxGXS+urY1/w+5YFYCFxf0Hm/8Rf54AgJkatyFwrApAf+wPAJi5tboaqwI/cgBonv4P6/oHgDmp6wOxFqcRjbQF4LIfAJi/GAs8f+7MjWkEI1UAfri2eq/FHwDmKyrxo1YBdlwB8PQPAO0xahVgxxUAT/8A0B6jVgF2VAHw9A8A7TNKFWBHFYAfpfOHLf4A0C6jVAF2tgVQ1x9PAEDrNCHgzp18/9ABwNw/ALRXs0YfjBN6h/3+oQPATpMFADBb9Vp177DfO1QToBv/ACAPvV66cZibAoeqADSL/9CJAgCYn2GrANtWAPqjf2ur/ycBAO1XVSsvnjv9hu2+bdsKQH/0DwDIQ10vDjMSuP0WgNE/AMjKMI37W24BaP4DgDxt1wy4ZQVA8x8A5Gm7ZsCttwCq6v0JAMhPVW+5hl8xAOxevOmQc/8BIE9xem9s5V/pn1+5ArBWH0oAQLZeXls7fKV/duUAoPwPAHnbYhtg0wCg/A8A+dtqG2DzCoDyPwB0wpW2ATYPAMr/ANAJdZVu2ezXLwsA/VKB8j8AdENdH1hY3L/v0l++LAC8tPaK8j8AdMvBS3/h8i0A5X8A6JR6rbrs4f6iABBX/0apIAEAnbFZH8BFAeCH6fzBBAB0S10vXjoOeFEAqNYu3yMAAPL3clo7uPHnFwWAK40KAACZu+Qhf9dF/9D+PwB0U1W/beNPX60ALCzuP5gAgE6KY4E3ngfwagBYs/8PAF13cPDFqwGgSpXyPwB0WL322lr/WhPgJXsDAEDHVPXFASAOAIq9gQQAdFadqlcf9vsBYDWtKv8DQNfV9WL/1N+0HgBq+/8AUITBQ/+FHoA15X8AKMFg6u9CAKgcAAQAhdgXPwy2AEwAAEABqupCALhwFHBdLyYAoAQ3xA+9S68HBAC6azD2v+uV9IqnfwAoSNwJ0DMCCADF2berXrP/DwCF2derUiUAAEBB1taaAOAMAAAoz64EABQlqv8CAACUpqn+76rrdEsCAIrSSwBAcQQAACiQHgAAKExcAigAAEBp6nrRFgAAFEgAAIACCQAAUCABAAAKJAAAQIEEAAAokAAAAAUSAACgQAIAABRIAACAAgkAAFAgAQAACiQAAECBBAAAKJAAAAAFEgAAoEACAAAUSAAAgAIJAABQIAEAAAokAABAgQQAACiQAAAABRIAAKBAAgAAFEgAAIACCQAAUCABAAAKJAAAQIEEAAAo0K4EdNKbvvvraRL+9sZfS0D3qAAAQIEEAAAokAAAAAUSAACgQAIAABRIAACAAgkAAFAgAQAACiQAAECBBAAAKJAAAAAFEgAAoEACAAAUSAAAgAIJAABQIAEAAAokAABAgQQAACiQAAAABRIAAKBAAgAAFEgAAIACCQAAUCABAAAKtCuxpfPnTqc2+Ojdv5Ie/+KXEuNpy99n2LP3psQFbfp7KdFTTz9z0c/Pfu+5iz6+9z//V1o++1yiWwSATDz6+c/2X4iXvlABxnXLze8Y6vtOPXs6fevbz6RTf30mPf1f/1IoyJwAkJE/+oMH08/derj/IgSYtbe99ab+x8DKygv9QPCVr30zPfkf/0v/5+RDD0BGFhevS48+/Jn+Z4B5i/eiX/j596bfe+R4+ruzf5GeefpP0pG77kj7bvjxRPsJAJmJ9B0hAKBt4v3pt+4/lv7m2W+kr3/1sXTr+96TaC8BIEORuONFBtBW0VfwH/7woX4YiKqAymX7CACZihfUHbfflgDaLLYD+lWBU3+WPnn0Y4JAiwgAGYvJgI0NOQBtFQv/rx470g8C8QDD/AkAmfv6kyc03ADZiCAw6BOI7UzmRwDIXLyYYjxQWQ3ISTy4/PEXH+x/eP+aDwGgA0wGALmKKsBffOtPhj6MiMkRADrCZACQq6gGxNjg544fTcyOANAhJgOAnN1z9539IGBLYDYEgI75zc8eNRkAZCu2AjQ3z4YA0DGRnOPFI0EDuYqHmOgL8DAzXQJABwkBQO4G72NCwPQIAB0VL5rYDgDIlRAwXQJAh0VDYJy8BZArIWB6BICOi7O3TQYAORuEAI2BkyUAFMBkAJC7wamnTI4AUADHBQNd0D/19POfTUyGAFCI/klbTQkNIGexpWlbczIEgIJIz0AXxPuYfoDxCQCFieR8z93u4gby9m8f9jAzLgGgQJ87fsw93EDW4shgDzPjEQAKFdcHmwwAcvbJX/6Y5uYxCACFMhkA5C7ev6KiyWgEgIKZDABy96EPHtIQOCIBoHAmA4DcffKoI89HIQBgrhbIWlQBoimQnREA6IsqgBcQkKt77jIRsFMCAK+KpkCTAUCObn3fe/QC7NCuBOuiozbGA3/u1sNpZeWFBCXas7eMEBwVv717r0tve8v+/sfPvit+fm3K2Yc+eFv61PGHEsOpdl+3v05c0flzp1Npnnr6mfRzP39n6qI2/X1Oe6F503d/PU3C3974a2naSvp7abOoAN7R7KfH0/QNP5Hf0/Ty2efST73VIWfDsgXAZeLJwGQAlOfUs6fTJ44eTz/5lvemj979K+nZvz6TchJbAE45HZ4AwKZMBkDZHv/il9Lb33VbPwicO/d/Uy5+oaleMBwBgCsyGQBEEPjJpqz+5Ne+mXJw6z/9h4nhCABsKSYDdNZC2aIp+J9/8Ej6pWPHU9tFM7MHl+EIAGzJnQHAwIOff7y/JdB2tgGGIwCwrf5xwQ9/JgHElkDbQ8DNP/P2xPYEAIYSnbW/db9bt4ALIeD3//CJ1Fbx0KJquT0BgKEduesOkwFAX/QDtHlMMA43YmsCADsSkwGOCwaiMbDNTYFxsiFbEwDYsa8/ecJkANA/NbStWwECwPYEAHbMZAAw8On723n2/k/8/b+X2JoAwEhiG+A3P3s0AWWL8/fbeEiQKuX2BABGFg2Bv3rsSALK9nhLtwGEgK0JAIzlk0c/ZjIACveVr36jlfcF5Hij4SwJAIwttgJMBkDZvvXtZ1LbCABbEwAYWzQDxmSApkAo16kWngkgAGxNAGAihAAoWxsrAGxNAGBiTAZAuVZa2APA1gQAJspkAJTp1LOnE3kRAJi4mAyIy4MAaC8BgKmI64NNBgC0lwDAVDguGKDdBACmJk7hiskAoPtU/PIjADBV8aYQVwgD3ba499pEXgQApi4mA+65+44EdFcbr991NsHWBABm4nPHj5kMgA5721v2J/IiADAzJgOgu27+mbentnnqaRWArQgAGfn9ll65OSyTAdBNUd3zus6PAJCRj9x1rNnT+suUs5gMiBAAdMcdHzyU2ubZFl5O1DYCQGY+cPuR7P+PfcvN7zAZAB0Rof7W970ntU0bbydsGwEgMysrL6SP3P0r6VzmF2/EZEB8AHn75NF23v1x6q/dTbAdASBDcelGVAJyF1WAqAYAeYrX74daWP4PtgC2JwBkKrpbP9pUAnIX/QAmAyA/0fTX5uu/TQBsTwDI2ONf/FJ66JHHU87iTSTGA3UQQ15i8W9rePf0PxwBIHOfOHo8Pfm1b6acxZuIyQDIR5zs2eYensf/8EuJ7QkAHRBNgV2YDPit+48loN1i4Y+TPdss93HpWREAOiAmA6IpMPfJgCN3tfupAkoXr9G2j/Ce/d5z/UZpticAdMTy2efSP/r5O1Pu4s1FUyC0S/To/PEXH8yiSpf7lugsCQAdEqm3C5MBX3/yRP9wEWD+Yszvb079WTaXeT2e+ZHpsyQAdExXJgPcGQDz1V/4n/1G+r1HjmfzWoxeKOX/4e1KdE5MBuzde11rD+gYRmwDxHjgB26/JwGzEa+7D/3i+9Ot73tvllU43f87IwB01C8dO96/n/utGd/RHSXH2HOMQANMTjzRv/Uf/FT/QSHeJ+LjZ9/1juyrbrnfmDprAkBHxWRANAX+j6aEt3fvtSlX0XUcl3rE1gbMwvlzSsg5isU/3vcYnh6ADhuEgNzHA00GANv59P0PJXZGAOi4aIiJ7YDcxWSApkBgM/H0H6PQ7IwAUIAon3/6/odTzmLxFwKAzXj6H40AUIhPHX8o+waZ2AZo8+1jwOzF2LOn/9EIAAWJrYDc7wyIo4J/9diRBBD9TZ/KvLo5TwJAQQZNgXFWds4+efRj7gwA+g81Ov9HJwAU5sLFQfdkPxnQ5rvIgemLG/+MB49HAChQTAZ8JPM7AzQFQrniAaYL003zJgAU6itf/Ub2LyAhAMoU713O/B+fAFCwBz//uMkAICvxnqX0PxkCQOE+ctexTkwG3HP3HQnotnivUvqfHAGATkwGfO74sWzuKwd2Lvb9o3dJ1//kCAB0ZjIgrg82GQDdE+9N8aBi33+yBAD6ujIZ8Ed/8KCmQOgYTX/TIQDwqpgM+GjmIWDfDT/enwwAuiHekzT9TYcAwEXihdaFyYC4QhjIm8V/ugQALhOTAXHKVs5MBkC+Ys8/+pIs/tMlALCpD9x+JPvxwJgMuOXmdyQgH4OGv9iSZLoEADYVkwHRFJj7ZEA0BZoMgDzEQ8c7br5Nw9+MCABcUbwIoxKQs5gIiPFAkwHQbg898nh6+7tuS8tn8z6TJCcCAFt66ulnsp8MiApAVAKA9hns93/iqBP+Zk0AYFtdmAyIXgCTAdAu8b7yk299r/3+OdmVYAgxGbC499p06/vek3IVkwHA/A3O9I8KI/OjAsDQoikw98kAYH6i3B8Lf+z1W/znTwBgaBfuDDiS/WQAMFtx2Vj0EkW5P64hpx0EAHYkOnRjRhdgO68u/G95b7+XyE1+7SIAsGMxHpj7ZAAwHbHox0jfO27+Z68u/LSTJkBGEi/qt71lfzpyl+N2oXSx6Mfx4V/52jd19GdEAGBkMbd7w0/8eNaTAcDODRb8b337mf6Hw3vyJAAwlpgM+LOvPpbe2lQDgDJ8+v6HlfY7QA8AY4mmnmgKNBkA5YhDtZyrkT8VAMY2CAFRCdi799oEOduzd7aXR/3eI8fThz54KOVmcLKmSkC+VACYiJgMiAM+gJ2JUzZzPWpbJSBvAgATE08CsTcI7EzuISDu2iA/AgAT9anjD2V/cRDMQ4SAXI/ajts249ZN8iIAMHGxFeDOANi56KXJ8bWzuHhd+vqTJ4SAzAgATJzJABjN4LUjBDALAgBTIQTAaHJ+7QgBeREAmBqTATCa3EPAow9/pv+ZdhMAmKqYDBACYOciQOcaAqICEJUAIaDdBACmLu7/NhkAOzcIATkSAtpPAGAmch5xgnnK+fptIaDdBABmJp5k4hYxYGdiKy3nEBDnBNA+AgAzE41NH7j9HpMBMIKcQ0CcFDi4O4D2EACYqShnfiTTNzGYtwgBufbTxJ0BQkC7CADM3Fe++g2TATCinO8NEALaRQBgLkwGwOiEACZBAGBu4k3sW9/+ywTsXM6TNRECXCM8fwIAc/WB248YD4QR5XpvQIgqgBAwXwIAcxWTAdEUaDIAdi7ny4OCEDBfAgBzF5MBUQkAdi73i7eEgPkRAGiFp55+JtsZZ5i3LoSAOCuA2RIAaI2cZ5xh3nK+PCjEaYGuEZ4tAYBWMRkAo8v58qC4LyDuDRACZkcAoHVMBsDocr48SAiYLQGA1rlwZ8ARkwEwopzvDRACZkcAoJWWzz6XbSkT2iD3EPDow59xjfCUCQC0Vs6lTGiDnBtrowIQlQAhYHoEAFot3sAeeuTxBIwm53sDhIDpEgBovU8cPZ6e/No3EzAaIYDNCABkIY4LNhkAo8v58qAIAXFOAJMlAJAFkwEwvpzvDYiTAl0jPFkCANkwGQDjyf3yoLgzQAiYHAGArJgMgPHkfm+AEDA5AgDZicmAT9//cAJGIwQQBACy9KnjD7k4CMaQ++VBEQJcIzweAYBs/dKx4yYDYAw5Xx4UogogBIxOACBbuZcxoQ1y76t5VAgYmQBA1oQAGF/O9wYEIWA0AgDZiyeY2A4ARteFEBBnBTA8AYBOMBkA48v58qAQpwW6Rnh4AgCdYTIAxpfzvQFxX0DcGyAEDEcAoFNyPu8c2kIIKIMAQOdEU+DZ7z2XgNHlHKaFgOEIAHTOhYuD7jEZAGPK+d6ACAGPPvwZ1whvQQCgk2Iy4CPuDICx5H55UFQAohIgBGxOAKCzvvLVbxgPhDHlftaGEHBlAgCd9uDnHzcZAGMSArpJAKDzTAbA+HK/PChCQJwTwGsEAIqQ8z4mtEXulwfFSYGPukb4VQIARYgSZjQFmgyA8eR+eVDcGSAEXCAAUIx44/rA7UcSMJ7c7w0QAi4QACjKU08/k/UbF7SFEJC/avd1++sEdM6bvvvraRL+9sZfS0D3qAAAQIEEAAAokAAAAAUSAACgQAIAABRIAACAAgkAAFAgAQAACiQAAECBBAAAKJAAAAAFEgAAoEACAAAUSAAAgAIJAABQIAEAAAokAABAgQQAACiQAAAABRIAAKBAAgAAFEgAAIACCQAAUCABAAAKVO2+bn+dAICiqAAAQIEEAAAokAAAAAUSAACgQAIAABRIAACAAgkAAFAgAQAACiQAAECBBAAAKJAAAAAFEgAAoEACAAAUSAAAgAIJAABQIAEAAAokAABAgQQAACiQAAAABRIAAKBAAgAAFEgAAIACCQAAUCABAAAKJAAAQIEEAAAokAAAAAUSAACgQAIAABRIAACAAu1KAEBZqnSuV1XpqQQAFKNK6aQtAAAokAAAAAUSAACgQL1UVycTAFCOZu3fVad6JQEAxYi13xYAABSo1+ul5QQAFCPW/jgIaDkBACURAACgQMtV/Lj7uv11AgCK8OILZ6p+E2BVpbMJAOi8wZo/mAJYTgBACZbjh34AqGsBAABKMFjzB9cBLycAoATL8UO/AtDrpaUEAHTeYM3XAwAABVlIC/07gKrBL+zeu38l1WlvAgC6qUrnXjx3ZjG+7L32a8mtgADQYRvX+tcuA3ItMAB024a1/rUKQK8WAACgwzau9bs2/PpSAgC6bGnwRbXxVzUCAkA3xRHA58+d2Tf4ee+if1hXSwkA6J5Lev0uCgDJgUAA0E2XrPEXBYBdqbeUAIDOuXSNry79Bn0AANAxGw4AGuhd9j36AACgUzZb2y8PAL36iQQAdMZma/uuTb5vKQEAXbJ06S9cVgFYXTmz3OwVnEoAQP6aNb2/tl+it+n36gMAgE640pq+aQDY1eudSABA9q60pldX+g179u5frut0QwIAsnTp8b8b9a74u+rKNAAA5GyLtfyKAcA2AADkbau1vNrqN9oGAIA8bVX+D70tf7dtAADI0zZr+JYBoOrVDyQAIDvbreFbBoA4OKApITyVAIBsxNq92eE/G229BXDhDzmRAIBsDLN2V2kIrggGgExscvXvZratAPT/rLo6kQCA1ht2zR4uAGgGBIAsDLtmDxUA+s2AqfpyAgBaK9bq7Zr/BoYKAP0/VBUAAFptJ2v1UE2AA3v27l+q63RLAgBaJUb/zp87c3DY7x+6ArD+h59IAEDr7HSN3lEFILgfAADaZbtz/zezowrA+r/kvgQAtMYoa/OOKwBBFQAA2mGUp/+w4wrA+r/svgQAzN2oa/JIFYCgCgAA8zXq038YqQKw/i+9LwEAczPOWjxyBSDs3rv/ZKrT2xIAMFM7nfu/1MgVgP5vrtK9CQCYuXEr8VelMby8+vzyVXuuv7H58kACAGblsebpf6wj+seqAPT/gF6TQKp0LgEA09esuf21d0xjVQBCUwVYaaoAC82XBxMAMG2/0Tz9P5HGNHYFILyut/BAjCIkAGBqYq2NNTdNwEQCwMrKyZXmf9ThBABMTay1seamCZhIAAirK2eWqlR9OQEA0/BYrLVpQiYWAMI1vT2HNQQCwIQ1a2tT+p/o6P1EA0C/LFFVhxMAMDnN2jqp0v+rf2Sagj3X3fREner3JwBgLLG9fv6F04fShE20AjBgKwAAJqBZS/tr6hRMJQBEmaJXpYmnFQAoSaylky79D4x9ENCVxDHBu/a88Q3Nl+9MAMCONKX/3zl/7szvpimZSg/AwOLigcUf1qtLbgwEgB2o0qkXz52Z6j07U9kCGIiyxdXVVfoBAGBYzZrZXzunbGpbAAMvrf7v7199zfXfr2s9AQCwrV71i6sr/30pTdnUA0B4efX5k/oBAGBrse//4rnTEznrf/t/1wzt2bt/qakE3JIAgItUVXrq/LkzB9OMTLUH4FLXVAuH9AMAwMXilr/+GjlDMw0A602BB4UAAFjXrIm7qqumNu9/JTMNAOEHK9856b4AAFjXrIn9tXHGZtIEeKlXVp8/c/U11581GQBAyXq99OHzK2f+fZqDuQSAYDIAgJKtn/R3f5qTuQWA8Mr55//0qj3X39h8OdXTjgCgZR578YUz/zLN0VwDQGhCwBNCAAAFicX/cJqzmZ4DsJXde/efdGcAAJ02gzP+hzXzKYAreV21EOOBpxIAdFGzxvXXupZoTQUguD0QgE5aX/xnPeu/lVYFgCAEANApLVz8Q2u2AAbiP5DtAAC6IM73b+PiH1pXAdho93X7TzSf7kwAkJ9WdPtfydzHALdiRBCATLV68Q+tDgAhQoATAwHIRZzwN+9DfobR6i2AjRYW9x9eW0tfSADQUnG2/+rKmRMpA62vAAzE3QFXXfPGaAz8J83HQgKAtohr7nvVL87rYp9RZFMBGHj94psPvFS/EmOCexMAzFlVpbO7qqsOzeNK33G0bgxwO/Ef+HXVwr4YrUgAMEexFl1TLRzIbfEP2VUANtpz3U0P1Kn+eAKAGetf5/vC6XtTprLpAdhMXCd89TXXn61TenfSFwDALKzv97947vQDKWNZVwAG1vsCTjg+GICpqtKpq6urDudY8r9UJwLAgC0BAKYl95L/pToVAMLC4v6Da3V6wpQAABPRlPx7VTq0unJmKXVIdlMA24m/oP6UQKq+nABgDLGWxJrStcU/dK4CsNHuxZsOpbo+oRoAwI5Eo19VHX5x5fQTqaM6VwHYKP7iVAMA2KHHYu3o8uIfOl0B2Ch6A+o6nWg+bkgAcIk40a/5ONzFcv9msj4HYCdeXn1++dpr3nTipfrl803s+enk3AAAQpT7U/qN1/UWDv+/lf92JhWimArARk01YN/aWrqv+fLOBEDJHuv10n3NU/9yKkyRAWBgfWTwAQcIAZQlzvBvPu4rpdy/maIDwEATBA7XdbpPfwBAt63v88fCfyIVTgDYQBAA6CYL/+UEgE0IAgDdYOG/MgFgC+tBID5uSQBkY32P/4SF/8oEgCH0zxBYq+6tU/3+BEBrxcFvVa9+oOTmvmEJADsQ44P9IFDVhx0vDNASVTpX1dWJ9YV/OTEUAWBEtgcA5kuZfzwCwJgGVYFU1Yc0DQJMVzT1pbp6wtP++ASACXr94psPvLy2dlgYAJicwaK/q9c78YOV75xMTIQAMCWDMFBX9UEnDQLsUJVONfv6Sxb96REAZiC2CZpPMUlwaD0QaCAE2OhCI99SU9qPK3iXlPenTwCYg351IK0dTGvpYLNdcMB2AVCa9bL+ydRLS7tSb8lT/uwJAC2woUJwoB8IUjqgSgB0Rjzdp3QyFvzmCT8Wek/4LSAAtNTi4oHF1bR6YC2qBCnta9LyvvisWgC0Vf+pPqXl5n1qOT73mqf7hbRwcmXl5EqidQSADK1XDPofTUCIz3H61WJUDzZ+n0oCMJbBk/tGzVN8ner+gt4s8MvNp/6HJ/r8/H/arYxLuJK3EwAAAABJRU5ErkJggg=="
 
-    svg_str = (
-        '<svg width="512" height="512" viewBox="0 0 200 200" '
-        'xmlns="http://www.w3.org/2000/svg">'
-        '<circle cx="100" cy="100" r="96" fill="#FFFFFF" '
-        'stroke="#B88928" stroke-width="3"/>'
-        '<circle cx="100" cy="100" r="90" fill="none" '
-        'stroke="#B88928" stroke-width="1.5"/>'
-        '<path d="M100 38 C95 30, 86 33, 91 42 L100 52 L109 42 '
-        'C114 33, 105 30, 100 38 Z" fill="none" '
-        'stroke="#B88928" stroke-width="2.5"/>'
-        '<text x="64" y="114" font-family="Georgia, serif" '
-        'font-size="54" fill="#B88928" text-anchor="middle">N</text>'
-        '<line x1="100" y1="64" x2="100" y2="124" '
-        'stroke="#B88928" stroke-width="2.5"/>'
-        '<text x="136" y="114" font-family="Georgia, serif" '
-        'font-size="54" fill="#B88928" text-anchor="middle">R</text>'
-        '<text x="100" y="146" font-family="Georgia, serif" '
-        'font-size="13" letter-spacing="3" fill="#B88928" '
-        'text-anchor="middle">20 • 11 • 2026</text>'
-        '<path d="M58 158 Q80 166 95 164 M142 158 Q120 166 105 164" '
-        'fill="none" stroke="#B88928" stroke-width="1.8"/>'
-        '<circle cx="100" cy="166" r="2.5" fill="#B88928"/>'
-        "</svg>"
-    )
-    b64_svg = base64.b64encode(svg_str.encode("utf-8")).decode("utf-8")
-    return f"data:image/svg+xml;base64,{b64_svg}"
+@st.cache_resource(show_spinner=False)
+def access216():
+    return threading.RLock(), {}, defaultdict(list)
 
+def record216(profile, event):
+    mutex, _, log = access216()
+    with mutex:
+        log[profile].insert(0,now().strftime("%d/%m/%Y · %H:%M:%S")+" — "+event)
+        del log[profile][30:]
 
-def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#0b3b60"):
+def verify216(profile, valid):
+    mutex, attempts, _ = access216()
+    with mutex:
+        t=time.monotonic()
+        times=[v for v in attempts.get(profile,[]) if t-v<300]
+        if len(times)>=5:
+            return "Aguarde "+str(int(300-(t-times[0]))+1)+" s para tentar novamente."
+        if valid:
+            attempts.pop(profile,None)
+            record216(profile,"Entrada")
+            return ""
+        attempts[profile]=times+[t]
+        record216(profile,"Tentativa sem sucesso")
+        return "Limite atingido. Aguarde até 5 minutos." if len(times)==4 else "Confira o perfil e a senha."
+
+def token216(name):
+    return hashlib.sha256(name.encode()).hexdigest()[:24]
+
+def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#060e28"):
     manifest_obj = {
-        "name": "Portal Finanças N & R",
-        "short_name": "Finanças N&R",
+        "name": "N|R Finanças",
+        "short_name": "N|R Finanças",
         "start_url": ".",
         "display": "standalone",
         "orientation": "portrait",
@@ -758,8 +754,8 @@ def injetar_pwa_fullscreen(icon_data_uri, theme_hex="#0b3b60"):
             setMeta('apple-mobile-web-app-capable', 'yes');
             setMeta('mobile-web-app-capable', 'yes');
             setMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
-            setMeta('apple-mobile-web-app-title', 'Finanças N&R');
-            setMeta('application-name', 'Finanças N&R');
+            setMeta('apple-mobile-web-app-title', 'N|R Finanças');
+            setMeta('application-name', 'N|R Finanças');
             setMeta('theme-color', '{theme_hex}');
 
             setLink('apple-touch-icon', '{icon_data_uri}', '512x512');
@@ -1218,7 +1214,7 @@ def undo215(events,state,idx):
 def run():
     st.set_page_config(
         page_title="N|R · Finanças",
-        page_icon="◈",
+        page_icon=ICON216,
         layout="wide",
         initial_sidebar_state="collapsed",
     )
@@ -1251,12 +1247,17 @@ def run():
             )
             st.stop()
 
-    def logout():
+    def logout(reason="Saída"):
+        previous=s.get("user")
+        if previous: record216(previous,reason)
+        keep=s.get("remember216",False)
         s.clear()
+        s["remember216"]=keep
+        s["recent216"]=previous if keep else None
         st.rerun()
 
-    if s.get("user") and time.time() - s.get("last", 0) > 900:
-        logout()
+    if s.get("user") and time.time()-s.get("last",0)>=900:
+        logout("Bloqueio automático")
     s.last = time.time()
     theme = s.get("theme", "Automático")
     dark = "--bg:#0d1927;--paper:#152637;--ink:#edf4fb;--soft:#b2c4d6;--edge:#304356;--accent:#6be1bd;--loss:#ffa894;color-scheme:dark"
@@ -1310,129 +1311,71 @@ def run():
     </style>"""
     )
     esc = lambda x: html.escape(str(x))
-    logo = '<span class="nrmark">N|R</span>'
-    for f in ("logo_nr.png", "logo_nr.jpg", "logo_nr.jpeg"):
-        if Path(f).exists():
-            logo = (
-                '<img width="50" style="border-radius:14px" src="data:image/'
-                + ("png" if f.endswith("png") else "jpeg")
-                + ";base64,"
-                + base64.b64encode(Path(f).read_bytes()).decode()
-                + '">'
-            )
-            break
-
-    def gramado():
-        for nome_arq in [
-            "fundo_gramado.jpg",
-            "fundo_gramado.jpeg",
-            "fundo_gramado.png",
-        ]:
-            if os.path.exists(nome_arq):
-                ext = "png" if nome_arq.endswith(".png") else "jpeg"
-                with open(nome_arq, "rb") as f:
-                    b64 = base64.b64encode(f.read()).decode("utf-8")
-                return f"data:image/{ext};base64,{b64}"
-
-        svg_gramado = (
-            '<svg width="1600" height="900" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" '
-            'xmlns="http://www.w3.org/2000/svg">'
-            "<defs>"
-            '<linearGradient id="serraSky" x1="0%" y1="0%" x2="0%" y2="100%">'
-            '<stop offset="0%" stop-color="#090D16"/>'
-            '<stop offset="38%" stop-color="#1E3A5F"/>'
-            '<stop offset="72%" stop-color="#334155"/>'
-            '<stop offset="100%" stop-color="#D97706"/>'
-            "</linearGradient>"
-            '<radialGradient id="serraGlow" cx="68%" cy="46%" r="48%">'
-            '<stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.92"/>'
-            '<stop offset="45%" stop-color="#F59E0B" stop-opacity="0.35"/>'
-            '<stop offset="100%" stop-color="#0F172A" stop-opacity="0"/>'
-            "</radialGradient>"
-            '<linearGradient id="lakeGrad" x1="0%" y1="0%" x2="0%" y2="100%">'
-            '<stop offset="0%" stop-color="#064E3B"/>'
-            '<stop offset="50%" stop-color="#0F172A"/>'
-            '<stop offset="100%" stop-color="#020617"/>'
-            "</linearGradient>"
-            "</defs>"
-            '<rect width="1600" height="900" fill="url(#serraSky)"/>'
-            '<rect width="1600" height="900" fill="url(#serraGlow)"/>'
-            '<path d="M0,520 L260,360 L540,480 L860,330 L1180,460 L1460,350 L1600,420 L1600,900 L0,900 Z" fill="#1E293B" opacity="0.72"/>'
-            '<path d="M0,560 Q420,470 840,540 T1600,500 L1600,900 L0,900 Z" fill="#14532D" opacity="0.88"/>'
-            '<path d="M0,635 Q450,610 900,640 T1600,625 L1600,900 L0,900 Z" fill="url(#lakeGrad)"/>'
-            '<ellipse cx="1080" cy="700" rx="190" ry="18" fill="#FDE68A" opacity="0.18"/>'
-            '<ellipse cx="1050" cy="745" rx="130" ry="12" fill="#F59E0B" opacity="0.15"/>'
-            '<g transform="translate(120, 340)">'
-            '<rect x="56" y="80" width="12" height="240" fill="#1C1917"/>'
-            '<ellipse cx="62" cy="75" rx="68" ry="18" fill="#064E3B"/>'
-            '<ellipse cx="32" cy="110" rx="44" ry="12" fill="#065F46"/>'
-            '<ellipse cx="92" cy="108" rx="44" ry="12" fill="#065F46"/>'
-            "</g>"
-            '<g transform="translate(240, 390)">'
-            '<rect x="46" y="65" width="10" height="210" fill="#1C1917"/>'
-            '<ellipse cx="51" cy="60" rx="56" ry="15" fill="#064E3B"/>'
-            '<ellipse cx="26" cy="90" rx="36" ry="10" fill="#047857"/>'
-            '<ellipse cx="76" cy="88" rx="36" ry="10" fill="#047857"/>'
-            "</g>"
-            '<g transform="translate(45, 420)">'
-            '<polygon points="45,0 10,190 80,190" fill="#052E16"/>'
-            '<polygon points="45,45 4,230 86,230" fill="#064E3B"/>'
-            "</g>"
-            '<g transform="translate(1130, 375)">'
-            '<rect x="35" y="135" width="68" height="145" fill="#FEF3C7"/>'
-            '<polygon points="22,135 69,62 116,135" fill="#78350F"/>'
-            '<line x1="35" y1="175" x2="103" y2="175" stroke="#451A03" stroke-width="5"/>'
-            '<line x1="35" y1="220" x2="103" y2="220" stroke="#451A03" stroke-width="5"/>'
-            '<line x1="69" y1="135" x2="69" y2="280" stroke="#451A03" stroke-width="5"/>'
-            '<rect x="215" y="135" width="68" height="145" fill="#FEF3C7"/>'
-            '<polygon points="202,135 249,62 296,135" fill="#78350F"/>'
-            '<line x1="215" y1="175" x2="283" y2="175" stroke="#451A03" stroke-width="5"/>'
-            '<line x1="215" y1="220" x2="283" y2="220" stroke="#451A03" stroke-width="5"/>'
-            '<line x1="249" y1="135" x2="249" y2="280" stroke="#451A03" stroke-width="5"/>'
-            '<rect x="95" y="155" width="128" height="36" fill="#78350F"/>'
-            '<polygon points="88,155 159,112 230,155" fill="#92400E"/>'
-            '<rect x="132" y="162" width="54" height="22" rx="4" fill="#FDE68A"/>'
-            "</g>"
-            "</svg>"
-        )
-        b64_gram = base64.b64encode(svg_gramado.encode("utf-8")).decode("utf-8")
-        return f"data:image/svg+xml;base64,{b64_gram}"
-
-    injetar_pwa_fullscreen(obter_logo_data_uri())
+    logo=f'<img src="{ICON216}" width="46" alt="N|R">'
+    injetar_pwa_fullscreen(ICON216)
+    import streamlit.components.v1 as components
     if "user" not in s:
-        a, b = st.columns([1.2, 1])
-        with a:
-            st.html(
-                f"""<div class="nrhero" style="background:linear-gradient(0deg,#0b2037ed,transparent),url({gramado()}) center/cover;padding:38px 28px">{logo}<div class="nrnum" style="margin-top:100px">Finanças da casa</div><div class="nrsmall">O mês, os planos e as escolhas de vocês.</div></div>"""
-            )
-        with b:
-            with st.form("login"):
-                st.subheader("Boas-vindas")
-                u = st.selectbox("Perfil", list(users))
-                password = st.text_input("Senha", type="password")
-                if st.form_submit_button("Entrar", type="primary", width="stretch"):
-                    if time.time() < s.get("wait", 0):
-                        st.warning("Aguarde antes de tentar novamente.")
-                    elif demo or hmac.compare_digest(
-                        str(users[u]).encode(), password.encode()
-                    ):
-                        s.user = u
-                        st.rerun()
-                    else:
-                        s.wait = time.time() + min(60, 2 ** min(6, s.get("tries", 0)))
-                        s.tries = s.get("tries", 0) + 1
-                        st.error("Confira seu acesso.")
+        st.html("""<style>
+        .stApp{--paper:#09132d;--ink:#f6f9ff;--edge:#475577;--soft:#bdcbe0;background:radial-gradient(ellipse at 10% 110%,#073437,transparent 48%),#060e28;color-scheme:dark}
+        .stMainBlockContainer{max-width:1020px;padding:clamp(2rem,14vh,10rem) 26px 40px}
+        .stApp [data-testid=stForm]{background:transparent;border:0;padding:0}
+        .stApp button[kind=primary],.stApp button[kind=primary] p{background:#22edaa!important;color:#06132c!important;font-weight:700}
+        .stApp button[kind=primary]{min-height:50px}
+        .stApp [data-baseweb=select]>div,.stApp [data-baseweb=input]{border:1px solid #67769b!important;border-radius:13px;min-height:47px}
+        .stApp [data-baseweb=select] svg{fill:white}
+        .nrWelcome{font-size:32px;font-weight:680;letter-spacing:-1px;line-height:1.2}
+        .nrCaption{color:#c1cee3;margin:7px 0 14px}
+        .nrArt{text-align:center;padding-top:32px;font-size:30px;font-weight:650;letter-spacing:-1px}
+        .nrArt img{display:block;width:225px;margin:auto}
+        .nrArt svg{width:100%;max-width:400px}
+        @media(max-width:700px){
+        .stMainBlockContainer{max-width:450px;padding:12px 25px 32px}
+        .st-key-loginGrid [data-testid=stHorizontalBlock]:has(.nrArt){flex-direction:column;gap:0}
+        .st-key-loginGrid [data-testid=stColumn]:has(.nrArt),.st-key-loginGrid [data-testid=stColumn]:has(.nrWelcome){width:100%!important;flex:auto!important}
+        .nrArt{padding:0 0 22px;font-size:16px;letter-spacing:0}
+        .nrArt img{width:110px;margin:0 auto -12px}.nrArt svg{display:none}
+        }</style>""")
+        names=list(users)
+        cookie=st.context.cookies.get("nr216","")
+        recent=s.get("recent216",next((n for n in names if token216(n)==cookie),None))
+        with st.container(key="loginGrid"):
+            left,right=st.columns([1.22,1],gap="large")
+            with left:
+                waves="".join(f'<path d="M0 {22+i*3} C160 0 190 {165-i*5} 400 {12+i*4}" fill="none" stroke="#22edaa" opacity=".32"/>' for i in range(10))
+                st.html(f'<div class="nrArt"><img src="{ICON216}" alt="N|R">N|R Finanças<br><svg viewBox="0 0 400 110">{waves}</svg></div>')
+            with right:
+                greeting="Bom dia" if now().hour<12 else "Boa tarde" if now().hour<18 else "Boa noite"
+                place=st.empty()
+                u=st.selectbox("Perfil",names,index=names.index(recent) if recent in names else 0)
+                place.html(f'<div class="nrWelcome">{greeting}, {html.escape(u)}</div><div class="nrCaption">Acesse sua conta compartilhada.</div>')
+                with st.form("login",clear_on_submit=True):
+                    password=st.text_input("Senha",type="password",icon=":material/lock:")
+                    remember=st.checkbox("Lembrar perfil neste dispositivo",value=s.get("remember216",recent in names))
+                    if st.form_submit_button("Entrar",type="primary",width="stretch"):
+                        msg=verify216(u,demo or hmac.compare_digest(str(users[u]).encode(),password.encode()))
+                        if msg:st.error(msg)
+                        else:
+                            s.user=u
+                            s["remember216"]=remember
+                            s["write216"]=True
+                            st.rerun()
         st.stop()
     user = s.user
     if user not in users:
         logout()
-    import streamlit.components.v1 as components
-
-    components.html(
-        """<script>let w=window.parent;let reset=()=>{clearTimeout(w.nrTime);w.nrTime=setTimeout(()=>w.location.reload(),900000)};if(!w.nrBound){w.nrBound=true;['keydown','pointerdown','scroll','touchstart'].forEach(e=>w.document.addEventListener(e,reset,true))}reset();</script>""",
-        height=0,
-    )
+    if s.pop("write216",False):
+        age=2592000 if s.get("remember216") else 0
+        components.html(f"""<script>window.parent.document.cookie="nr216={token216(user)}; Max-Age={age}; Path=/; SameSite=Lax; Secure"</script>""",height=0)
+    @st.fragment(run_every=15)
+    def idle216():
+        if time.time()-s.last>=900:logout("Bloqueio automático")
+    idle216()
+    loading=st.empty()
+    if not s.get("loaded216"):
+        loading.html(f'<div style="text-align:center;padding:24px">{logo}<br>Carregando as finanças da casa…</div>')
+        s.loaded216=True
     def contingency214(message):
+        loading.empty()
         cache=s.get("checked214")
         st.error(message)
         if cache and cache[0]==s.get("connection") and cache[1]==user:
@@ -1476,6 +1419,7 @@ def run():
     else:
 
         def fail(msg):
+            loading.empty()
             st.error(msg)
             if st.button("Conferir novamente"):
                 s.pop("sheet", None)
@@ -1580,12 +1524,14 @@ def run():
             if ws is not None and (
                 "raw" not in s or time.time() - s.get("sync", 0) > 25
             ):
+                loading.empty()
                 with st.spinner("Conferindo o diário da casa…"):
                     s.raw = ws.get_all_values()
                 s.sync = time.time()
         except Exception:
             contingency214("Leitura indisponível. Recarregue após reconectar.")
             st.stop()
+        loading.empty()
         if ws is None or len(s.raw) <= 1 or blank214(s.raw):
             if st.button("Reconsultar diário",icon=":material/refresh:"):
                 s.pop("sheet",None);s.pop("raw",None);st.rerun()
@@ -2009,6 +1955,7 @@ def run():
     }
     @media(max-width:380px){.st-key-nrhead .nrmark{display:none}}
     </style>""")
+    loading.empty()
     with st.container(horizontal=True, vertical_alignment="center", key="nrhead"):
         st.html(
             f'<div class="brandnr">{logo}<div>Finanças da casa<div class="nrsmall">{esc(user)} · {today:%d/%m/%Y}</div></div></div>'
@@ -2018,7 +1965,15 @@ def run():
             st.rerun()
         if not s.get("blind") and st.button(str(len(notifications)),icon=":material/notifications:",key="bell215",help="Notificações"):
             s["tools213"]="Notificações";move("Mais")
+        if st.button("",icon=":material/lock:",help="Bloquear portal",key="lock216"):
+            logout("Bloqueio manual")
         with st.popover("Ajustes"):
+            if st.toggle("Histórico de acessos"):
+                st.caption("Perfil atual · últimos 30 eventos desde o início do servidor · Brasília")
+                mutex,_,events=access216()
+                with mutex: history=list(events[user])
+                for entry in history:st.caption(entry)
+
             choice = st.selectbox(
                 "Aparência",
                 ["Automático", "Claro", "Escuro"],
@@ -2037,7 +1992,7 @@ def run():
         st.stop()
     @st.fragment(run_every=45)
     def live214():
-        if time.time()-s.last>=895:logout()
+
         if demo or time.time()-s.get("sync",0)<35:return
         try:
             incoming=ws.get_all_values()
