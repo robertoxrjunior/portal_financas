@@ -383,8 +383,8 @@ def parsefile(f):
     return [(day(d), str(n), cents(v)) for d, n, v in records if cents(v)]
 
 
-def summarize(state, today, m):
-    t, bal, inv, bills, cal = model(state, today)
+def summarize(state, today, m, prepared=None):
+    t, bal, inv, bills, cal = prepared or model(state, today)
     budget = sum(x["v"] for x in active(state, "budget"))
     end = shift(today, 0, 31)
     future = list(cal(end))
@@ -1112,8 +1112,9 @@ def merchant215(n):
 
 def category215(n,t):
     key=merchant215(n)
-    for x in reversed(t):
-        if merchant215(x["name"])==key and x.get("cat") not in (None,"","Outros"):return x["cat"]
+    matches=[x for x in t if key and merchant215(x["name"])==key and x.get("cat") not in (None,"","Outros") and x.get("typ","Despesa")=="Despesa" and not x.get("deleted")]
+    if matches:
+        return Counter(x["cat"] for x in sorted(matches,key=lambda x:x.get("purchase") or x.get("date",""),reverse=True)).most_common(1)[0][0]
     for group,patterns in [("Mercado","supermercado mercado atacadao carrefour hortifruti assai"),("Transporte","uber 99taxi posto gasolina estacionamento metro"),("Saúde","farmacia drogaria drogasil laboratorio"),("Alimentação","ifood restaurante padaria lanchonete cafe pizzaria"),("Lazer","netflix spotify cinema"),("Casa","energia aluguel internet condominio")]:
         if set(key.split()) & set(patterns.split()):return group
     return "Outros"
@@ -1211,6 +1212,16 @@ def undo215(events,state,idx):
     return restore
 
 
+def allowance217(today,cash,reserve,planned,moves,transactions,budget=0,spent=0,fixed=0):
+    end=shift(today,0,31)
+    target=min((day(x["date"]) for x in transactions if x["typ"]=="Receita" and x["v"]>0 and not any(x.get(k) for k in ("noncash","card","deleted")) and today<day(x["date"])<=today+timedelta(days=90)),default=None)
+    days=(target-today).days if target else (end-today).days+1
+    room=cash-reserve-planned+sum(v for d,n,v in moves if v<0 and d<=(target or end))
+    limit=room//days
+    if budget:limit=min(limit,(budget-spent-fixed-planned)//((end-today).days+1))
+    return target,max(0,limit),room,days
+
+
 def run():
     st.set_page_config(
         page_title="N|R · Finanças",
@@ -1259,7 +1270,7 @@ def run():
     if s.get("user") and time.time()-s.get("last",0)>=900:
         logout("Bloqueio automático")
     s.last = time.time()
-    theme = s.get("theme", "Automático")
+    theme = s.get("theme", "Claro")
     dark = "--bg:#0d1927;--paper:#152637;--ink:#edf4fb;--soft:#b2c4d6;--edge:#304356;--accent:#6be1bd;--loss:#ffa894;color-scheme:dark"
     darkcss = (
         (":root{" + dark + "}")
@@ -1410,7 +1421,6 @@ def run():
 
     if s.get("offline214"):contingency214("Não foi possível consultar o Google Sheets.")
     if demo:
-        st.caption("DEMONSTRAÇÃO  /  Valores fictícios · somente nesta sessão")
         if "mock" not in s:
             s.mock = [HEADER] + rows_for(
                 event("", user, "Exemplo", bootstrap(sample(), today, 725400, 60000))
@@ -1796,7 +1806,7 @@ def run():
         return active(state, k)
 
     t, bal, inv, bills, cal = model(state, today)
-    cash, pending, inc, projected, daily, budget, spent = summarize(state, today, cur)
+    cash, pending, inc, projected, daily, budget, spent = summarize(state, today, cur,(t,bal,inv,bills,cal))
     names = list(
         dict.fromkeys(
             list(users)
@@ -1810,10 +1820,10 @@ def run():
     owners = ["Ambos"] + names
     future213,series=horizon213(today,cash,cal)
     alerts213,subs213=risks213(t,today)
-    safe214,planned214,unknown214,debits214=guard214(state,today,cash,cal)
-    days214=(shift(today,0,31)-today).days+1
+    safe214,planned214,unknown214,debits214=guard214(state,today,cash,lambda until: (row for row in future213 if row[0]<=until))
     fixed214=sum(b["v"] for b,d,paid in bills(cur) if not paid)
-    daily=max(0,min(safe214,budget-spent-fixed214-planned214) if budget else safe214)//days214
+    target217,limit217,room217,days217=allowance217(today,cash,home["reserve"],planned214,future213,t,budget,spent,fixed214)
+    daily=limit217
     cards = get("card")
     banks = get("bank")
 
@@ -1851,6 +1861,10 @@ def run():
     if safe214<0:notifications.insert(0,("Prioridade","Saldo livre negativo",money(safe214)))
     for z in annuals:
         if z["funded"]<z["v"] and day(z["deadline"])<=today+timedelta(days=30):notifications.append(("Atenção",z["name"],"Plano até "+br(z["deadline"])))
+    for cat,total,_ in alerts213:
+        notifications.append(("Atenção",cat+" acima do padrão",money(total)+" no mês"))
+    if checks215 and checks215[-1].get("gap"):notifications.append(("Prioridade","Divergência na última conferência",money(checks215[-1]["gap"])))
+    if unknown214:notifications.append(("Atenção","Lista incompleta",str(unknown214)+" produto(s) sem preço"))
     notifications.sort(key=lambda x:["Prioridade","Hoje","Atenção","Próximo","Meta"].index(x[0]))
 
     def opts(arr):
@@ -1885,9 +1899,17 @@ def run():
         st.html('<div class="nrbox">' + x + "</div>")
 
     def move(p):
+        if p!="Lançar":s.pop("import217",None)
         s.page = p
         st.rerun()
 
+    categories217={}
+    for entry in (sorted(t,key=lambda row:row.get("purchase") or row["date"],reverse=True) if s.get("page") in ("Lançar","Mais") else ()):
+        if entry["typ"]=="Despesa" and entry.get("cat") not in ("Outros",None,""):
+            categories217.setdefault(merchant215(entry["name"]),Counter())[entry["cat"]]+=1
+    def suggest217(name):
+        counts=categories217.get(merchant215(name))
+        return counts.most_common(1)[0][0] if counts else category215(name,[])
     def card_import215():
         available=[x for x in cards if x.get("cut") and x.get("due")]
         if not available:
@@ -1924,7 +1946,7 @@ def run():
             elif duplicate215(t,cid,d,due(d,card),n,v) or signature in identified:row["Revisar"]="Possível duplicidade"
             elif d<=day(home["start"]):row["Revisar"]="Conferir fatura inicial"
             identified.add(signature)
-            row.update(Incluir=not row["Revisar"],Categoria=category215(n,t),Vencimento=br(due(d,card)))
+            row.update(Incluir=not row["Revisar"],Categoria=suggest217(n),Vencimento=br(due(d,card)))
         st.caption("Parcelas ficam desmarcadas. Inclua somente o valor da parcela exibida e informe o vencimento desta fatura. Para dividir o preço integral em várias parcelas use Lançar. Confira também compras que já compõem o saldo inicial do cartão.")
         editkey=digest(repr((txt,cid,ref,head)))[:16]
         edited=st.data_editor(pd.DataFrame(entries)[["Incluir","Data","Descrição","Valor","Categoria","Vencimento","Revisar"]],key="cgrid"+editkey,hide_index=True,width="stretch",disabled=["Revisar"])
@@ -1954,29 +1976,95 @@ def run():
 
     s.setdefault("page", "Início")
     page = s.page
-    st.html("""<style>
-    @media(max-width:680px){
-      .st-key-nrhead [data-testid=stHorizontalBlock],.st-key-nrhead [data-testid=stFlexContainer]{gap:4px!important}
-      .st-key-nrhead .brandnr{font-size:13px!important;gap:5px!important}
-      .st-key-nrhead .nrmark{font-size:14px!important;padding:8px!important}
-      .st-key-nrhead button{padding:4px!important;min-height:41px!important}
-      .st-key-nrhead .nrsmall{font-size:9px!important}
-    }
-    @media(max-width:380px){.st-key-nrhead .nrmark{display:none}}
-    </style>""")
+    st.html("""<style>.stMainBlockContainer{padding-top:0!important;max-width:1160px}
+.st-key-nrhead{background:#060e28;box-shadow:0 0 0 100vw #060e28;clip-path:inset(0 -100vw);padding:6px 0;min-height:74px;border-bottom:1px solid #ffffff24;gap:10px!important}
+.st-key-nrhead button,.st-key-nrhead button p,.st-key-nrhead button span{background:transparent!important;color:white!important;border:0!important}
+.st-key-nrhead button{padding:5px!important}
+.st-key-nrhead img{width:72px;display:block}
+.st-key-nrhead [data-testid=stElementContainer]:has(img){margin-right:auto!important}
+.st-key-dock{top:13px!important;bottom:auto!important;width:min(49vw,640px)!important;left:44%;background:#060e28!important;border:0;box-shadow:none;padding:0;border-radius:14px}
+.st-key-dock button,.st-key-dock button p,.st-key-dock button span{background:transparent!important;color:#e6ecff!important;font-size:14px}
+.st-key-dock button[kind=primary] *,.st-key-dock button:hover *{color:#24edac!important}
+.st-key-dock button span[data-testid=stIconMaterial]{font-size:19px!important}
+.hero217{position:relative;background:#060e28;color:white;box-shadow:0 0 0 100vw #060e28;clip-path:inset(0 -100vw);margin-top:-17px;padding:23px 0 80px;isolation:isolate}
+.hero217 svg{position:absolute;bottom:0;right:calc((100% - 100vw)/2);width:70%;height:100%;mask-image:linear-gradient(90deg,transparent,#000 28%);z-index:-1}
+.hero217 small{color:#c8d4e9;font-size:14px;margin-left:13px;font-weight:400}.hello217{font-size:24px;font-weight:700;margin-bottom:20px}
+.amt217{font-size:47px;font-weight:720;letter-spacing:-1.4px;line-height:1.25}
+.today217{font-size:16px;margin:6px 0 9px;color:#eaf1ff}.today217 b{color:#22edaa;margin-left:8px}
+.sync217{font-size:13px;color:#c6d3e4}
+.st-key-quick217{margin-top:-62px!important;background:var(--paper);padding:14px 6%;border-radius:19px;box-shadow:0 5px 22px #1322370b;position:relative}
+.st-key-quick217 [data-testid=stHorizontalBlock]{flex-wrap:nowrap!important;gap:0!important}
+.st-key-quick217 [data-testid=stColumn]{min-width:0!important;flex:1!important}
+.st-key-quick217 button{border:0!important;padding:0!important;background:transparent!important}
+.st-key-quick217 button>div,.st-key-quick217 button{flex-direction:column;gap:6px}
+.st-key-quick217 button span[data-testid=stIconMaterial]{display:grid;place-items:center;width:45px;height:45px;background:#eef3fa;color:#15294a;border-radius:50%;font-size:23px}
+.st-key-quick217 [data-testid=stColumn]:first-child button span[data-testid=stIconMaterial]{background:#14efaa}
+.st-key-quick217 button p{font-size:14px;font-weight:600}
+.head217,.item217,.title217{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.head217{margin:9px 0 0;font-size:21px;font-weight:bold}.grid217{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid217 article{padding:22px;background:var(--paper);border-radius:20px;border:1px solid var(--edge);min-width:0}
+.title217{font-size:19px;font-weight:700;margin-bottom:12px}
+.grid217 small,.head217 small{color:var(--soft);font-size:13px;font-weight:400;display:block}
+.item217{font-size:15px;min-height:43px}.item217 div{flex:1;overflow-wrap:anywhere}.item217 i{width:10px;height:10px;border-radius:100%}
+.item217 strong{text-align:center;background:#7c93bb19;padding:6px 12px;border-radius:10px}.item217 strong small{font-size:10px}
+.item217:has(strong){min-height:66px;border-top:1px solid var(--edge)}
+.track217{display:flex;gap:3px;border-radius:10px;height:11px;overflow:hidden;margin:19px 0 12px;background:var(--edge)}
+.st-key-list217 button{background:#dcf8ef!important;border:0!important}.st-key-list217 button *{color:#07614a!important}
+@media(prefers-reduced-motion:no-preference){.grid217,.amt217{animation:nrIn .22s ease-out}}
+@media(max-width:1040px){
+.st-key-dock{top:auto!important;bottom:0!important;left:50%;width:100vw!important;background:var(--paper)!important;border-top:1px solid var(--edge);border-radius:0;padding:8px 0 max(10px,env(safe-area-inset-bottom))}
+.st-key-dock button,.st-key-dock button>div{flex-direction:column;gap:3px}
+.st-key-dock button p,.st-key-dock button span{color:var(--soft)!important;font-size:11px!important}
+.st-key-dock button[kind=primary] *{color:var(--accent)!important}
+}
+@media(max-width:730px){
+.grid217{grid-template-columns:1fr;gap:12px}.grid217 article{padding:16px}.title217{font-size:17px;margin-bottom:7px}.item217{font-size:14px;min-height:36px}
+.st-key-nrhead{min-height:62px;gap:3px!important}.st-key-nrhead img{width:54px}
+.st-key-nrhead button{min-width:26px!important;padding:3px!important}
+.hero217{padding:15px 4px 100px}.hello217{font-size:22px;margin-bottom:15px}.hero217 small{font-size:12px}
+.amt217{font-size:37px}.today217{font-size:14px}.hero217 svg{height:94px;width:110%;bottom:23px;mask-image:none}
+.st-key-quick217{padding:12px 3px}.st-key-quick217 button p{font-size:clamp(10px,2.9vw,13px);white-space:nowrap}
+.st-key-quick217 button span[data-testid=stIconMaterial]{width:40px;height:40px}
+.head217{font-size:18px;margin:2px 0 0}.head217 small{font-size:12px}
+}
+.st-key-quick217 [data-has-shortcut]{display:flex!important;flex-direction:column!important;align-items:center!important;gap:6px!important}
+.st-key-quick217 [data-has-shortcut]>span:first-child{display:block!important;width:45px!important}
+.st-key-quick217 button span[data-testid=stIconMaterial]{margin:auto}
+.st-key-nrhead{position:fixed!important;top:0;left:50%;transform:translateX(-50%);width:min(1120px,94vw)!important;z-index:970}
+.stMainBlockContainer{padding-top:74px!important}
+.hero217{margin-top:-54px;padding-top:42px}
+.hero217:after{content:"";background:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA4MDAgMjYwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJub25lIj48cGF0aCBkPSJNMCAxMTAgQzIzMCAxNTAgMzYwIDMxNSA4MDAgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC41OCIvPjxwYXRoIGQ9Ik0wIDExNCBDMjMwIDE0NCAzNjAgMzA4IDgwMCAxOSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjI2Ii8+PHBhdGggZD0iTTAgMTE4IEMyMzAgMTM4IDM2MCAzMDEgODAwIDI4IiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuMjYiLz48cGF0aCBkPSJNMCAxMjIgQzIzMCAxMzIgMzYwIDI5NCA4MDAgMzciIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC4yNiIvPjxwYXRoIGQ9Ik0wIDEyNiBDMjMwIDEyNiAzNjAgMjg3IDgwMCA0NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjU4Ii8+PHBhdGggZD0iTTAgMTMwIEMyMzAgMTIwIDM2MCAyODAgODAwIDU1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuMjYiLz48cGF0aCBkPSJNMCAxMzQgQzIzMCAxMTQgMzYwIDI3MyA4MDAgNjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC4yNiIvPjxwYXRoIGQ9Ik0wIDEzOCBDMjMwIDEwOCAzNjAgMjY2IDgwMCA3MyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjI2Ii8+PHBhdGggZD0iTTAgMTQyIEMyMzAgMTAyIDM2MCAyNTkgODAwIDgyIiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuNTgiLz48cGF0aCBkPSJNMCAxNDYgQzIzMCA5NiAzNjAgMjUyIDgwMCA5MSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjI2Ii8+PHBhdGggZD0iTTAgMTUwIEMyMzAgOTAgMzYwIDI0NSA4MDAgMTAwIiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuMjYiLz48cGF0aCBkPSJNMCAxNTQgQzIzMCA4NCAzNjAgMjM4IDgwMCAxMDkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC4yNiIvPjxwYXRoIGQ9Ik0wIDE1OCBDMjMwIDc4IDM2MCAyMzEgODAwIDExOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjU4Ii8+PHBhdGggZD0iTTAgMTYyIEMyMzAgNzIgMzYwIDIyNCA4MDAgMTI3IiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuMjYiLz48cGF0aCBkPSJNMCAxNjYgQzIzMCA2NiAzNjAgMjE3IDgwMCAxMzYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC4yNiIvPjxwYXRoIGQ9Ik0wIDE3MCBDMjMwIDYwIDM2MCAyMTAgODAwIDE0NSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjI2Ii8+PHBhdGggZD0iTTAgMTc0IEMyMzAgNTQgMzYwIDIwMyA4MDAgMTU0IiBmaWxsPSJub25lIiBzdHJva2U9IiMxM2Y1YTMiIG9wYWNpdHk9IjAuNTgiLz48cGF0aCBkPSJNMCAxNzggQzIzMCA0OCAzNjAgMTk2IDgwMCAxNjMiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzEzZjVhMyIgb3BhY2l0eT0iMC4yNiIvPjxwYXRoIGQ9Ik0wIDE4MiBDMjMwIDQyIDM2MCAxODkgODAwIDE3MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTNmNWEzIiBvcGFjaXR5PSIwLjI2Ii8+PC9zdmc+) no-repeat center/100% 100%;position:absolute;bottom:0;right:calc((100% - 100vw)/2);width:70%;height:95%;mask-image:linear-gradient(90deg,transparent,#000 28%);z-index:-1}
+@media(max-width:1040px){
+.st-key-dock [data-has-shortcut]{display:flex!important;flex-direction:column!important;align-items:center!important;gap:4px!important}
+.st-key-dock [data-has-shortcut]>span:first-child{margin:0!important}
+}
+@media(max-width:730px){
+.stMainBlockContainer{padding-top:62px!important}
+.hero217:after{height:104px;width:110%;bottom:22px;mask-image:none}
+.hero217{padding-top:32px}
+.st-key-quick217 [data-has-shortcut]>span:first-child{width:40px!important}
+}
+.st-key-quick217 [data-has-shortcut]>span:first-child{height:45px!important;min-height:45px!important;margin:0!important}
+.st-key-quick217 button{min-height:76px!important}
+.st-key-quick217 [data-has-shortcut]{height:auto!important;overflow:visible!important}
+@media(max-width:730px){
+.st-key-quick217 [data-has-shortcut]>span:first-child{height:40px!important;min-height:40px!important}
+.st-key-quick217 button{min-height:63px!important}
+.hero217{margin-top:-62px;padding-top:18px}
+}
+</style>""")
     loading.empty()
     with st.container(horizontal=True, vertical_alignment="center", key="nrhead"):
-        st.html(
-            f'<div class="brandnr">{logo}<div>Finanças da casa<div class="nrsmall">{esc(user)} · {today:%d/%m/%Y}</div></div></div>'
-        )
-        if st.button("Mostrar" if s.get("blind") else "Ocultar"):
+        st.html(logo)
+        if st.button("",icon=":material/visibility_off:" if s.get("blind") else ":material/visibility:",help="Mostrar" if s.get("blind") else "Ocultar",key="privacy217"):
             s.blind = not s.get("blind")
             st.rerun()
         if not s.get("blind") and st.button(str(len(notifications)),icon=":material/notifications:",key="bell215",help="Notificações"):
             s["tools213"]="Notificações";move("Mais")
         if st.button("",icon=":material/lock:",help="Bloquear portal",key="lock216"):
             logout("Bloqueio manual")
-        with st.popover("Ajustes"):
+        with st.popover(user[:1].upper(),help="Ajustes"):
+            st.subheader("Ajustes")
             if st.toggle("Histórico de acessos"):
                 st.caption("Perfil atual · últimos 30 eventos desde o início do servidor · Brasília")
                 mutex,_,events=access216()
@@ -2006,7 +2094,7 @@ def run():
         try:
             incoming=ws.get_all_values()
             if not incoming or len(incoming)<2:raise ValueError()
-            replay(incoming)
+            if incoming!=s.raw:replay(incoming)
         except Exception:
             s.pop("raw",None)
             s["offline214"]=True
@@ -2023,17 +2111,20 @@ def run():
             s.sync=time.time()
             s["checked214"]=(s.get("connection"),user,s.sync,incoming)
     live214()
-    if s.pop("remote214",False):st.toast("Alterações da casa recebidas")
+    if s.pop("remote214",False):st.toast("Alterações recebidas · "+str(events[-1].get("action","Diário atualizado")))
     st.html("""<style>
     @media(prefers-reduced-motion:no-preference){.sum214 article,.shopsummary,.nrbox,[class*=st-key-srow],.big214{animation:nrIn .21s ease-out}button{transition:background-color .16s,box-shadow .16s}}
     .stApp :is([data-baseweb=select],[data-baseweb=input]) input{-webkit-text-fill-color:var(--ink)}
     .stApp [data-testid=stSkeleton]{border-radius:16px}
     </style>""")
-    if "msg" in s:
-        st.info(s.pop("msg"))
-    if refreshed214:st.caption("O diário mudou · confira os valores atualizados.")
-    if not demo and s.get("backup") != str(today):
-        st.warning("Cópia de hoje sem confirmação. Confira Mais → Backup e histórico.")
+    if demo and page!="Início":st.caption("Demonstração · valores fictícios")
+    def notices217():
+        if "msg" in s:
+            st.info(s.pop("msg"))
+        if refreshed214:st.caption("O diário mudou · confira os valores atualizados.")
+        if not demo and s.get("backup") != str(today):
+            st.warning("Cópia de hoje sem confirmação. Confira Mais → Backup e histórico.")
+    if page!="Início":notices217()
     st.html("""<style>@media(max-width:680px){.st-key-dock button p{font-size:clamp(9px,2.65vw,12px)!important}.st-key-dock button{padding:0!important}.st-key-dock [data-testid=stHorizontalBlock]{gap:0!important}}</style>""")
     with st.container(key="dock"):
         for col, p in zip(
@@ -2041,6 +2132,7 @@ def run():
         ):
             if col.button(
                 p,
+                icon=":material/"+dict(zip(["Início","Contas","Lançar","Compras","Extrato","Mais"],["home","account_balance_wallet","add","shopping_cart","receipt_long","more_horiz"]))[p]+":",
                 type="primary" if page == p else "secondary",
                 width="stretch",
             ):
@@ -2075,7 +2167,7 @@ def run():
                 line(
                     x["name"],
                     money(sign(x)),
-                    br(x["date"]) + " · " + x["cat"] + " · " + person(x),
+                    br(x["date"]) + " · " + x["cat"] + " · " + (state.get(x.get("card"),{}).get("name","Cartão") if x.get("card") else "Pagamento de fatura" if x.get("pay") else person(x)),
                     "var(--accent)" if sign(x) > 0 else "var(--ink)",
                 )
                 for x in a
@@ -2095,70 +2187,71 @@ def run():
         return out
 
     if page == "Início":
-        st.html("""<style>
-        .sum214{display:grid;grid-template-columns:1.1fr 1fr;gap:16px}
-        .sum214 article{padding:22px;border-radius:20px;border:1px solid var(--edge);background:var(--paper);color:var(--ink)}
-        .sum214 article.hero214{background:linear-gradient(115deg,#0a2942,#0b4350 65%,#107061);color:white}
-        .sum214 small{display:block;opacity:.84;font-size:13px}
-        .sum214 b{font-size:16px;letter-spacing:-.3px}
-        .row214{display:flex;align-items:center;justify-content:space-between;gap:10px}
-        .hero214 .row214:last-child{border-top:1px solid #ffffff36;padding-top:12px}
-        .big214{font-size:clamp(27px,3vw,39px);font-weight:720;letter-spacing:-1.2px;margin:5px 0 16px}
-        .sum214 img{width:100%;height:85px;margin:7px 0;display:block}
-        .day214{background:#7899a31a;border-radius:12px;text-align:center;min-width:46px;padding:7px;color:var(--ink);font-size:17px;font-weight:650;line-height:1.1}
-        .day214 small{display:block;font-size:10px;margin-top:3px;letter-spacing:.8px}
-        .st-key-radar214{border-radius:14px;padding:10px 16px!important;background:color-mix(in srgb,var(--paper) 89%,#23aa82)}
-        .st-key-warn214{border-radius:14px;padding:10px 16px!important;background:color-mix(in srgb,var(--paper) 83%,#ecab33)}
-        @media(max-width:710px){.sum214{grid-template-columns:1fr;gap:10px}.sum214 article{padding:15px}.sum214 small{font-size:12px}.sum214 img{height:56px}.sum214 b{font-size:14px}}
-        </style>""")
         stamp=datetime.fromtimestamp(s.sync,TZ).strftime("%H:%M")
-        st.html(f'<div class="row214"><b style="font-size:23px">Nossa casa</b><span style="color:var(--accent);font-size:13px">✓ Leitura às {stamp}</span></div>')
-        mn=min(series);mx=max(series)
-        xy=[(450*i/90,45 if mn==mx else 80-70*(v-mn)/(mx-mn)) for i,v in enumerate(series)]
-        pts=" ".join(f"{x},{y:.2f}" for x,y in xy)
-        i=series.index(mn);x0,y0=xy[i]
-        svg=f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 90" preserveAspectRatio="none"><defs><linearGradient id="a" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#10ad8d" stop-opacity=".25"/><stop offset="100%" stop-color="#10ad8d" stop-opacity=".01"/></linearGradient></defs><polygon points="0,90 {pts} 450,90" fill="url(#a)"/><polyline points="{pts}" fill="none" stroke="#109782" stroke-width="2.7"/><circle cx="{max(5,min(445,x0))}" cy="{y0}" r="5" fill="#df9423" stroke="white" stroke-width="2"/></svg>'
-        chart=base64.b64encode(svg.encode()).decode()
-        st.html(f"""<div class="sum214"><article class="hero214"><div class="row214"><small>Saldo da casa</small><small>Conta conjunta</small></div><div class="big214">{money(cash)}</div><div class="row214"><div><small>Saldo livre estimado</small><b>{money(safe214)}</b></div><div><small>Limite diário sugerido</small><b>{money(daily)}</b></div></div></article><article><div class="row214"><b>Fluxo de caixa</b><small>Mín. {(today+timedelta(days=i)):%d/%m} · {money(mn)}</small></div><img src="data:image/svg+xml;base64,{chart}" alt="Caixa nos próximos 90 dias"><div class="row214">{"".join(f"<div><small>{j} dias</small><b>{money(series[j])}</b></div>" for j in (30,60,90))}</div></article></div>""")
-        last215=checks215[-1] if checks215 else None
-        badge215="Conferir saldo"
-        if last215 and last215["recorded"]==cash and last215["at"][:10]==str(today):
-            badge215="✓ Saldo conferido" if not last215["gap"] else "Divergência"
-        distribution=[("Pagamentos",pending,"#386490"),("Reserva",home["reserve"],"#928dc4"),("Lista de compras",planned214,"#d89932"),("Livre" if safe214>=0 else "Faltam",abs(safe214),"#109379" if safe214>=0 else "#b04444")]
-        track="".join(f'<div style="flex:{v};background:{c}"></div>' for n,v,c in distribution if v and n!="Faltam")
-        legend="".join(f'<div><small><i style="background:{c}"></i>{n}</small><b>{money(v)}</b></div>' for n,v,c in distribution)
-        st.html("""<style>.dest215{padding:18px 22px;background:var(--paper);border:1px solid var(--edge);border-radius:18px}.track215{display:flex;height:10px;gap:3px;border-radius:8px;overflow:hidden;margin:16px 0}.key215{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.key215 small{display:block;color:var(--soft);margin-bottom:4px;font-size:13px}.key215 i{display:inline-block;width:9px;height:9px;border-radius:4px;margin-right:7px}.ok215{background:#e1f6ee;color:#076951;border-radius:14px;padding:5px 11px;font-weight:600;font-size:12px}@media(max-width:680px){.key215{grid-template-columns:1fr 1fr}.dest215{padding:15px}.ok215{font-size:11px}.key215 b{font-size:15px}.st-key-nrhead [data-testid=stHorizontalBlock]{gap:5px!important}}</style>""")
-        st.html(f'<div class="dest215"><div class="row214"><b>Destino do saldo</b><span class="ok215">{badge215}</span></div><div class="track215">{track}</div><div class="key215">{legend}</div></div>')
+        partial=unknown214 or any(x.get("review") for x in t) or any(not c.get("cut") for c in cards)
+        amount="Revisar lista" if unknown214 else money(limit217)+(" *" if partial else "")
+        st.html(f"""<div class="hero217">
+        <div class="hello217">Olá, {esc(user)}<small>Conta compartilhada</small></div>
+        Saldo da casa<div class="amt217">{money(cash)}</div>
+        <div class="today217">Quanto podemos gastar hoje? <b>{amount}</b></div>
+        <div class="sync217">✓ {'Demonstração' if demo else 'Sincronizado'} às {stamp}</div></div>""")
+        with st.container(key="quick217"):
+            for col,label,icon in zip(st.columns(5),["Lançar","Importar","Cartões","Compras","Agenda"],["add","download","credit_card","shopping_cart","calendar_month"]):
+                if col.button(label,icon=f":material/{icon}:",key="fast217"+label,width="stretch"):
+                    if label=="Importar":
+                        s["import217"]=True
+                        move("Lançar")
+                    if label in ("Lançar","Compras"):move(label)
+                    s["tools213"]="Agenda da casa" if label=="Agenda" else label
+                    move("Mais")
+        notices217()
+        mn=min(series)
+        end217=today+timedelta(days=7)
+        pay217=[(d,n,-v) for d,n,v in future213 if d<=end217 and v<0]
+        total217=sum(v for _,_,v in pay217)
+        free217=cash-total217-home["reserve"]-planned214
+        dist=[("Contas a pagar",total217,"#5382ea"),("Reserva",home["reserve"],"#a394ed"),("Lista de compras"+(" · parcial" if unknown214 else ""),planned214,"#ffbb6a"),("Livre para gastar" if free217>=0 else "Faltam",abs(free217),"#10c895" if free217>=0 else "#ea5263")]
+        track="".join(f'<div style="flex:{v};background:{c}"></div>' for n,v,c in dist if v and n!="Faltam")
+        legend="".join(f'<div class="item217"><i style="background:{c}"></i><div>{n}</div><b>{money(v)}</b></div>' for n,v,c in dist)
+        rows217=""
+        for d,n,v in pay217[:3]:
+            diff=(d-today).days
+            when="Hoje ou em atraso" if not diff else "Amanhã" if diff==1 else f"Em {diff} dias"
+            mon="JAN FEV MAR ABR MAI JUN JUL AGO SET OUT NOV DEZ".split()[d.month-1]
+            rows217+=f'<div class="item217"><strong>{d:%d}<small>{mon}</small></strong><div>{esc(n)}<small>{when}</small></div><b>{money(v)}</b></div>'
+        if len(pay217)>3:rows217+=f'<small>Mais {len(pay217)-3} na agenda</small>'
+        st.html(f'<div class="head217">Visão geral<small>{today:%d/%m/%Y}</small></div>')
+        st.html(f"""<div class="grid217"><article><div class="title217">Destino do saldo</div><small>Próximos 7 dias · até {end217:%d/%m}</small>
+        <div class="track217">{track}</div>{legend}</article><article><div class="title217">Próximos pagamentos</div>{rows217 or '<small>Nenhum pagamento previsto nos próximos 7 dias.</small>'}</article></div>""")
         open215=[x for x in get("grocery") if not x.get("removed")]
-        if open215:
-            picked215=[x for x in open215 if x["cart"]]
-            if st.button(f"Compras da casa · {len(picked215)} de {len(open215)} no carrinho · {money(sum(x['v'] for x in picked215))}  →",width="stretch"):
+        picked215=[x for x in open215 if x["cart"]]
+        with st.container(key="list217"):
+            if st.button(f"Lista de compras · {len(picked215)} de {len(open215)} no carrinho",icon=":material/shopping_cart:",width="stretch"):
                 s["shopmode"]="Lista";move("Compras")
-        risk=mn<0 or safe214<0 or unknown214 or alerts213
-        if mn<0:message=f"Caixa negativo previsto em {br(today+timedelta(days=next(j for j,v in enumerate(series) if v<0)))}."
-        elif safe214<0:message="Faltam "+money(-safe214)+" para cobrir os compromissos, a lista e a reserva."
-        elif unknown214:message=f"Estimativa parcial · {unknown214} produto(s) sem preço. Confira a lista."
-        elif alerts213:message=alerts213[0][0]+" acima do padrão · "+money(alerts213[0][1])+" no mês."
-        else:message=f"Até {shift(today,0,31):%d/%m} · {len(debits214)} pagamentos somam {money(pending)}. Reserva protegida de {money(home['reserve'])}."
-        with st.container(key="warn214" if risk else "radar214"):
-            st.markdown(esc(message))
-        if unknown214 and (mn<0 or safe214<0):st.caption(f"Estimativa parcial · {unknown214} produto(s) sem preço.")
+        if unknown214:st.warning(f"Estimativa parcial. Preencha o preço de {unknown214} produto(s) na lista.")
+        elif partial:st.caption("* Estimativa provisória. Confira os cartões e o extrato.")
+        if mn<0:st.warning("Caixa negativo previsto em "+br(today+timedelta(days=next(j for j,v in enumerate(series) if v<0))))
+        if room217<0:st.warning("Faltam "+money(-room217)+" para os compromissos, a reserva e a lista no período do cálculo diário.")
+        if alerts213:st.caption(alerts213[0][0]+" acima do padrão · "+money(alerts213[0][1])+" no mês.")
+        with st.expander("Quanto podemos gastar hoje? · Entenda o cálculo"):
+            st.write(f"Próxima receita em {br(target217)}." if target217 else "Sem receita prevista em 90 dias. Usamos o fim deste mês.")
+            st.write(f"Saldo atual menos pagamentos até {br(target217 or shift(today,0,31))}, reserva e compras previstas = {money(room217)}. Dividimos o valor positivo por {days217} dia(s), sem antecipar receitas. Incluímos pagamentos no dia do recebimento.")
+            if budget:st.caption("O orçamento restante deste mês também limita a sugestão diária.")
+            st.caption("A visão de sete dias usa um intervalo fixo. Gastos não registrados podem mudar a estimativa.")
+        with st.expander("Evolução do saldo · 7, 15, 30 ou 90 dias"):
+            period=st.radio("Horizonte",[7,15,30,90],horizontal=True,format_func=lambda x:f"{x} dias")
+            part=series[:period+1]
+            st.line_chart(pd.DataFrame({"Saldo (R$)":[v/100 for v in part]},index=pd.date_range(today,periods=len(part))),color="#0c987a")
+            st.caption("Menor saldo em "+br(today+timedelta(days=part.index(min(part))))+" · "+money(min(part))+"  |  Saldo final · "+money(part[-1]))
+            st.caption("Inclui entradas e saídas registradas. A reserva e a lista aberta não são saídas realizadas.")
+        with st.expander("Atividade da conta compartilhada"):
+            for ev in reversed([e for e in events if e["ok"]][-6:]):
+                st.text(f'{ev.get("when","")[:16].replace("T"," ")} · {ev.get("user","Casa")} · {ev.get("action","Atualização")}')
         with st.container(horizontal=True):
-            for label,route in [("Conferir saldo","Conferir saldo"),("Importar cartão","Importar cartão"),("Agenda","Agenda da casa"),("Posso comprar?","Simulador"),("Assistente","Inteligência")]:
+            for label,route in [("Conferir saldo","Conferir saldo"),("Importar cartão","Importar cartão"),("Posso comprar?","Simulador"),("Assistente","Inteligência")]:
                 if st.button(label,key="go214"+route):
                     s["tools213"]=route;move("Mais")
-        left214,right214=st.columns(2)
-        with left214:
-            st.subheader("Próximos 7 dias")
-            movements=[a for a in future213 if a[0]<=today+timedelta(days=7)]
-            def row214(d,n,v):
-                mon="JAN FEV MAR ABR MAI JUN JUL AGO SET OUT NOV DEZ".split()[d.month-1]
-                return f'<div class="row214 nrline"><div class="day214">{d:%d}<small>{mon}</small></div><div style="flex:1;overflow-wrap:anywhere">{esc(n)}</div><b style="color:{"var(--accent)" if v>0 else "var(--ink)"}">{money(v)}</b></div>'
-            if movements:box("".join(row214(*r) for r in movements[:5]))
-            else:st.caption("Nenhum compromisso previsto.")
-            if len(movements)>5:st.caption(f"Mais {len(movements)-5} na agenda.")
-        with right214:
-            st.subheader("Planos da casa")
+        with st.expander("Planos da casa"):
             plans=[]
             if home.get("shopcap"):
                 market=sum(x["v"] for x in t if x["typ"]=="Despesa" and x["cat"]==home.get("shopcat","Mercado") and ym(x.get("purchase") or x["date"])==cur)
@@ -2546,150 +2639,152 @@ def run():
         )
     elif page == "Lançar":
         st.subheader("Novo lançamento")
+        importing=s.get("import217",False)
         if st.button("Importar gastos do cartão · print ou PDF",key="credit215"):
             s["tools213"]="Importar cartão";move("Mais")
-        with st.expander("Frase, voz ou comprovante"):
-            voice = st.components.v2.component(
-                "nrvoice",
-                html='<button style="border:0;border-radius:12px;padding:12px;color:white;background:#116957">Ditar em português</button><small></small>',
-                js="""
-export default function({parentElement:p,setTriggerValue:fire}){
-let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){s.textContent=' Use o ditado do teclado.';return}let r=new R();r.lang='pt-BR';r.onresult=e=>fire('phrase',e.results[0][0].transcript);r.onerror=()=>s.textContent=' Use o ditado do teclado.';r.start()}}
-""",
-            )
-            st.caption(
-                "O ditado pode usar o serviço de voz do navegador. Se indisponível, use o microfone do teclado."
-            )
-            resp = voice(key="voice", on_phrase_change=lambda: None)
-            if resp.phrase:
-                s.phrase = resp.phrase
-            phrase = st.text_input(
-                "Exemplo · Mercado 245,90 no Nubank em 3x", key="phrase"
-            )
-            photo = st.file_uploader(
-                "Imagem de comprovante", type=["jpg", "jpeg", "png"]
-            )
-            if st.button("Preencher para revisão"):
-                try:
-                    d = today
-                    if photo:
-                        import pytesseract
-
-                        im = Image.open(photo)
-                        im.thumbnail((2200, 2200))
-                        text = pytesseract.image_to_string(
-                            im,
-                            lang=(
-                                "por" if "por" in pytesseract.get_languages() else "eng"
-                            ),
-                            timeout=18,
-                        )
-                        values = re.findall(r"R\$\s*([\d.]+,\d{2})", text)
-                        v = max(cents(x) for x in values)
-                        n = "Comprovante Pix"
-                        q = 1
-                        dt = re.search(r"\d{2}/\d{2}/20\d{2}", text)
-                        if dt:
-                            d = day(dt[0])
-                        method = "Pix"
-                    else:
-                        a = re.search(
-                            r"\d+\.\d{2}(?!\d)|\d+(?:\.\d{3})*(?:,\d{1,2})?", phrase
-                        )
-                        v = cents(a[0])
-                        n = phrase[: a.start()].replace("R$", "").strip()
-                        q = int(
-                            (
-                                re.search(r"(\d+)\s*(?:x|parcelas)", phrase, re.I)
-                                or [None, 1]
-                            )[1]
-                        )
-                        method = next(
-                            (
-                                c["id"]
-                                for c in cards
-                                if c.get("cut")
-                                and c["name"].casefold() in phrase.casefold()
-                            ),
-                            "Pix",
-                        )
-                    s.draft = (n, v, d, min(60, max(1, q)), method)
-                    s.serial = serial + 1
-                    st.rerun()
-                except Exception:
-                    st.warning(
-                        "Não consegui ler. Confira a imagem ou preencha manualmente."
-                    )
-        n0, v0, d0, q0, p0 = s.get("draft", ("", 0, today, 1, "Pix"))
-        n = st.text_input("Descrição", n0, key=f"name{serial}")
-        matches = [x for x in t if n.strip() and n.lower() in x["name"].lower()]
-        suggestion = Counter(x["cat"] for x in matches).most_common(1)
-        typ = st.selectbox("Movimento", ["Despesa", "Receita"] + (["Transferência"] if len(banks)>1 else []))
-        methods = {
-            "Pix": "Pix",
-            "Débito": "Débito",
-            "Dinheiro": "Dinheiro",
-            "Boleto": "Boleto",
-        }
-        if typ == "Despesa":
-            methods.update(opts([c for c in cards if c.get("cut")]))
-        method = st.selectbox(
-            "Forma de pagamento",
-            list(methods),
-            format_func=methods.get,
-            index=list(methods).index(p0) if p0 in methods else 0,
-            key="method" + str(serial),
-        )
-        card = state.get(method)
-        bank = choose("Conta de origem ou destino", banks) if not card else ""
-        dest = (
-            choose("Transferir para", banks, "dest") if typ == "Transferência" else ""
-        )
-        with st.form("add" + str(serial) + typ):
-            l, r = st.columns(2)
-            with l:
-                v = val("Valor total (R$)", v0)
-                d = st.date_input("Data", d0)
-            with r:
-                o = "Ambos"
-                cat = st.text_input(
-                    "Categoria",
-                    suggestion[0][0] if suggestion else "Outros",
-                    key="cat" + str(serial) + str(len(matches)),
+        if not importing:
+            with st.expander("Frase, voz ou comprovante"):
+                voice = st.components.v2.component(
+                    "nrvoice",
+                    html='<button style="border:0;border-radius:12px;padding:12px;color:white;background:#116957">Ditar em português</button><small></small>',
+                    js="""
+    export default function({parentElement:p,setTriggerValue:fire}){
+    let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){s.textContent=' Use o ditado do teclado.';return}let r=new R();r.lang='pt-BR';r.onresult=e=>fire('phrase',e.results[0][0].transcript);r.onerror=()=>s.textContent=' Use o ditado do teclado.';r.start()}}
+    """,
                 )
-            q = st.number_input("Parcelas", 1, 60, q0) if typ == "Despesa" else 1
-            payer = "Ambos"
-            ignore = st.checkbox("Permitir repetição de lançamento semelhante")
-            if st.form_submit_button("Confirmar lançamento", type="primary"):
-                if not n.strip() or v < q or (dest and dest == bank):
-                    st.warning("Confira descrição, valor e contas.")
-                else:
-                    data = splitbuy(
-                        n,
-                        v,
-                        d,
-                        q,
-                        card,
-                        typ=typ,
-                        owner=o,
-                        cat=cat,
-                        bank=bank,
-                        to=dest,
-                        payer=payer,
-                        method=methods[method],
-                    )
-                    if not ignore and any(
-                        x["name"].casefold() == data[0]["name"].casefold()
-                        and x["date"] == data[0]["date"]
-                        and x["v"] == data[0]["v"]
-                        for x in t
-                    ):
+                st.caption(
+                    "O ditado pode usar o serviço de voz do navegador. Se indisponível, use o microfone do teclado."
+                )
+                resp = voice(key="voice", on_phrase_change=lambda: None)
+                if resp.phrase:
+                    s.phrase = resp.phrase
+                phrase = st.text_input(
+                    "Exemplo · Mercado 245,90 no Nubank em 3x", key="phrase"
+                )
+                photo = st.file_uploader(
+                    "Imagem de comprovante", type=["jpg", "jpeg", "png"]
+                )
+                if st.button("Preencher para revisão"):
+                    try:
+                        d = today
+                        if photo:
+                            import pytesseract
+    
+                            im = Image.open(photo)
+                            im.thumbnail((2200, 2200))
+                            text = pytesseract.image_to_string(
+                                im,
+                                lang=(
+                                    "por" if "por" in pytesseract.get_languages() else "eng"
+                                ),
+                                timeout=18,
+                            )
+                            values = re.findall(r"R\$\s*([\d.]+,\d{2})", text)
+                            v = max(cents(x) for x in values)
+                            n = "Comprovante Pix"
+                            q = 1
+                            dt = re.search(r"\d{2}/\d{2}/20\d{2}", text)
+                            if dt:
+                                d = day(dt[0])
+                            method = "Pix"
+                        else:
+                            a = re.search(
+                                r"\d+\.\d{2}(?!\d)|\d+(?:\.\d{3})*(?:,\d{1,2})?", phrase
+                            )
+                            v = cents(a[0])
+                            n = phrase[: a.start()].replace("R$", "").strip()
+                            q = int(
+                                (
+                                    re.search(r"(\d+)\s*(?:x|parcelas)", phrase, re.I)
+                                    or [None, 1]
+                                )[1]
+                            )
+                            method = next(
+                                (
+                                    c["id"]
+                                    for c in cards
+                                    if c.get("cut")
+                                    and c["name"].casefold() in phrase.casefold()
+                                ),
+                                "Pix",
+                            )
+                        s.draft = (n, v, d, min(60, max(1, q)), method)
+                        s.serial = serial + 1
+                        st.rerun()
+                    except Exception:
                         st.warning(
-                            "Possível duplicidade. Confira o extrato antes de permitir a repetição."
+                            "Não consegui ler. Confira a imagem ou preencha manualmente."
                         )
+            n0, v0, d0, q0, p0 = s.get("draft", ("", 0, today, 1, "Pix"))
+            n = st.text_input("Descrição", n0, key=f"name{serial}")
+            typ = st.selectbox("Movimento", ["Despesa", "Receita"] + (["Transferência"] if len(banks)>1 else []))
+            methods = {
+                "Pix": "Pix",
+                "Débito": "Débito",
+                "Dinheiro": "Dinheiro",
+                "Boleto": "Boleto",
+            }
+            if typ == "Despesa":
+                methods.update(opts([c for c in cards if c.get("cut")]))
+            method = st.selectbox(
+                "Forma de pagamento",
+                list(methods),
+                format_func=methods.get,
+                index=list(methods).index(p0) if p0 in methods else 0,
+                key="method" + str(serial),
+            )
+            card = state.get(method)
+            bank = choose("Conta de origem ou destino", banks) if not card else ""
+            dest = (
+                choose("Transferir para", banks, "dest") if typ == "Transferência" else ""
+            )
+            with st.form("add" + str(serial) + typ):
+                l, r = st.columns(2)
+                with l:
+                    v = val("Valor total (R$)", v0)
+                    d = st.date_input("Data", d0)
+                with r:
+                    o = "Ambos"
+                    cat = st.text_input(
+                        "Categoria",
+                        suggest217(n) if typ=="Despesa" else "Outros",
+                        key="cat" + str(serial) + merchant215(n),
+                    )
+                q = st.number_input("Parcelas", 1, 60, q0) if typ == "Despesa" else 1
+                payer = "Ambos"
+                ignore = st.checkbox("Permitir repetição de lançamento semelhante")
+                if st.form_submit_button("Confirmar lançamento", type="primary"):
+                    if not n.strip() or v < q or (dest and dest == bank):
+                        st.warning("Confira descrição, valor e contas.")
                     else:
-                        save("Lançamento", [*data])
-        with st.expander("Importar OFX, CSV ou Excel"):
+                        data = splitbuy(
+                            n,
+                            v,
+                            d,
+                            q,
+                            card,
+                            typ=typ,
+                            owner=o,
+                            cat=cat,
+                            bank=bank,
+                            to=dest,
+                            payer=payer,
+                            method=methods[method],
+                        )
+                        if not ignore and any(
+                            x["name"].casefold() == data[0]["name"].casefold()
+                            and x["date"] == data[0]["date"]
+                            and x["v"] == data[0]["v"]
+                            for x in t
+                        ):
+                            st.warning(
+                                "Possível duplicidade. Confira o extrato antes de permitir a repetição."
+                            )
+                        else:
+                            save("Lançamento", [*data])
+        if importing and st.button("Voltar ao lançamento manual"):
+            s.pop("import217",None);st.rerun()
+        with st.expander("Importar OFX, CSV ou Excel",expanded=bool(s.get("import217"))):
             f = st.file_uploader(
                 "Extrato · colunas Data, Descrição e Valor, com despesas negativas",
                 type=["csv", "xlsx", "ofx"],
@@ -2716,7 +2811,7 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                             Data=str(d),
                             Descrição=n,
                             Valor=money(v),
-                            Categoria=category215(n,t),
+                            Categoria=suggest217(n),
                             Revisar=reason or (
                                 "Possível repetição"
                                 if dup
@@ -2754,11 +2849,18 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
         m = month("me")
         o="Todos"
         term=st.text_input("Descrição ou categoria")
+        source217=st.selectbox("Origem",["Todas","Conta","Compras no cartão","Pagamentos de fatura"])
+        def origin217(x):
+            if x.get("pay") or x["typ"]=="Fatura":return "Pagamentos de fatura"
+            if x.get("card"):return "Compras no cartão"
+            return "Conta"
+        st.caption("Compras no cartão entram no mês da fatura. O pagamento movimenta o caixa sem repetir a despesa.")
         data = sorted(
             [
                 x
                 for x in t
                 if ym(x["date"]) == m
+                and (source217=="Todas" or source217==origin217(x))
                 and (o == "Todos" or person(x) == o)
                 and term.casefold() in (x["name"] + " " + x["cat"]).casefold()
             ],
@@ -2991,6 +3093,11 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
                 st.html(
                     f"""<div class="nrhero" style="background:linear-gradient(125deg,#0c233a,{color})"><div class="nrpair"><b>{esc(c['name'])}</b><span>{esc(c.get('brand',''))} •••• {esc(c.get('last',''))}</span></div><div class="nrsmall">Limite livre · {esc(c['owner'])}</div><div class="nrnum">{money(c['v']-used)}</div>{bar(used,c['v'])}<div class="nrpair"><span>Comprometido {money(used)}</span><span>Limite {money(c['v'])}</span></div></div>"""
                 )
+                next217=next(((k,v) for k,v in cycles if day(k)>=today and v>0),None)
+                if next217:
+                    k,v=next217
+                    installments=sum(x["v"] for x in t if x.get("card")==cid and x["date"]==k and re.search(r"\(\d+/\d+\)$",x["name"]))
+                    st.caption("Próxima fatura estimada · "+br(k)+" · "+money(v)+" em aberto. Parcelas identificadas antes dos pagamentos · "+money(installments)+". Considera só compras registradas e saldo inicial.")
                 with st.expander("Limite e compromissos · 12 meses",key="credit214"+cid):
                     free=c["v"]-used
                     st.caption("Liberação estimada após pagamento integral. A confirmação depende da operadora.")
@@ -3328,7 +3435,10 @@ let b=p.querySelector('button'),s=p.querySelector('small');b.onclick=()=>{let R=
             term=st.text_input("Pergunte sobre os gastos, metas ou saldo",placeholder="Quanto gastamos com mercado nos últimos 3 meses?")
             if not term:
                 term=st.selectbox("Perguntas rápidas",["Quanto teremos após pagar todas as faturas?","Quais despesas aumentaram?","Quanto economizar para as metas?","Qual o saldo em 90 dias?","Quanto gastamos com mercado nos últimos 3 meses?"])
-            st.info(ask213(term,t,today,get("goal"),cash,pending,projected,daily,series))
+            question217=normshop(term)
+            if any(part in question217 for part in ("por dia","diario","hoje gastar","gastar hoje")):
+                st.info("Revise os itens sem preço." if unknown214 else "Sugestão diária da casa · "+money(daily))
+            else:st.info(ask213(term,t,today,get("goal"),cash,pending,projected,daily,series))
             st.caption("Despesas por data de lançamento até hoje. No crédito, usa o vencimento. Metas sem data usam doze meses.")
             expenses=[x for x in t if x["typ"]=="Despesa"]
             if alerts213:box("".join(line(c,money(v),"Acima de 125% da média de "+money(a)+" nos meses com registros") for c,v,a in alerts213))
